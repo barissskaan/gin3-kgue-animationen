@@ -1,0 +1,1341 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="../start/mobil.css">
+<script src="../start/mobil.js"></script>
+<title>KGÜ 7 · Deadlock</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+:root {
+  color-scheme: light;
+  --bg: #fff; --fg: #16181d; --muted: #5d6370; --line: #c9ced8; --soft: #f1f2f5;
+  --yellow: #ffd400; --light-yellow: #fff1a8; --chip: #2b303b;
+  --t1: #2f5fb8; --t2: #7a4fd0;
+  --wait: #b45309; --orange: #f08a24; --orange-light: #fde3c8;
+  --red: #a52a21; --red-light: #fff0ed; --green: #2f6b1a; --green-light: #edf6e5;
+  --sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--fg); font: 18px/1.4 var(--sans); }
+.wrap { max-width: 1064px; margin: 0 auto; padding: 10px 16px; }
+.top { height: 26px; display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
+  border-bottom: 1px solid var(--line); color: var(--muted); font-size: 13px; font-weight: 600;
+  letter-spacing: .065em; text-transform: uppercase; }
+.top strong { color: var(--fg); }
+.top span { white-space: nowrap; }
+.stagebox { position: relative; margin: 8px 0 0; overflow: hidden; }
+.stage { position: absolute; top: 0; left: 0; width: 1000px; height: 400px; transform-origin: top left; }
+.scene { position: absolute; inset: 0; opacity: 0; visibility: hidden; transition: opacity .3s, visibility 0s .3s; }
+.scene.on { opacity: 1; visibility: visible; transition-delay: 0s; }
+.reveal { opacity: 0; visibility: hidden; transition: opacity .45s, visibility 0s .45s; }
+.reveal.on { opacity: 1; visibility: visible; transition-delay: 0s; }
+.instant *, .instant { animation: none !important; transition: none !important; }
+svg { display: block; }
+svg.icon { width: 27px; height: 27px; fill: none; stroke: currentColor; stroke-width: 2.4;
+  stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.definitions { position: absolute; width: 0; height: 0; overflow: hidden; }
+h2, h3, p, pre, ol, ul { margin: 0; }
+code, .mono { font-family: var(--mono); font-variant-ligatures: none; }
+.panel { border: 2px solid var(--fg); border-radius: 12px; background: #fff; }
+.label { color: var(--muted); font-size: 12.5px; font-weight: 600; letter-spacing: .075em; text-transform: uppercase; }
+
+/* ---------- Engstelle ---------- */
+.road { position: absolute; left: 0; top: 0; width: 640px; height: 400px; }
+.seg { transition: fill .4s, fill-opacity .4s; }
+.cars { position: absolute; left: 0; top: 0; width: 640px; height: 400px; pointer-events: none; }
+.car { position: absolute; left: 0; top: 0; width: 58px; height: 30px; }
+.car.gone { opacity: 0; visibility: hidden; }
+.car .body { position: absolute; inset: 0; }
+.car .body svg { width: 58px; height: 30px; overflow: visible; }
+.car .tag { position: absolute; inset: 0; display: grid; place-items: center; color: #fff;
+  font: 600 13px/1 var(--mono); text-shadow: 0 1px 2px rgba(0,0,0,.45); }
+.car .badge { position: absolute; left: 50%; top: -27px; transform: translateX(-50%); padding: 1px 9px; border-radius: 6px;
+  font: 600 13px/19px var(--sans); white-space: nowrap; opacity: 0; transition: opacity .3s; }
+.car.waiting .badge { opacity: 1; background: var(--wait); color: #fff; animation: blink 1.6s ease-in-out infinite; }
+.car.woke .badge { opacity: 1; background: var(--green); color: #fff; }
+@keyframes blink { 50% { box-shadow: 0 0 0 5px rgba(180,83,9,.25); } }
+.car .ring { position: absolute; inset: -6px; border-radius: 13px; border: 3px solid transparent; opacity: 0; transition: opacity .25s; }
+.car.caller .ring { opacity: 1; border-color: var(--yellow); box-shadow: 0 0 0 1.5px #0d0f13, 0 0 12px rgba(255,212,0,.55); }
+.car.caller.cw .ring { border-color: var(--orange); box-shadow: 0 0 0 1.5px #0d0f13, 0 0 12px rgba(240,138,36,.55); }
+
+.mboard { position: absolute; top: 302px; width: 124px; height: 86px; padding: 6px 8px;
+  background: var(--fg); border: 3px solid var(--fg); border-radius: 10px; color: #fff; text-align: center;
+  box-shadow: inset 0 0 0 2px #3a3f4b; }
+.mboard .label { color: #c9ced8; font-size: 11.5px; letter-spacing: .06em; }
+.mboard .val { display: flex; align-items: center; justify-content: center; gap: 6px; height: 34px; margin-top: 3px;
+  border-radius: 6px; background: #20242c; font: 600 18px/1 var(--sans); }
+.mboard .val svg { width: 22px; height: 22px; }
+.mboard .val .chip { background: #fff; border-radius: 5px; padding: 1px 6px; font-family: var(--mono); }
+.mboard .sub { margin-top: 3px; font-size: 12.5px; color: #c9ced8; }
+.mpole { position: absolute; top: 274px; width: 6px; height: 30px; background: var(--fg); }
+
+.hint { position: absolute; top: 150px; width: 150px; padding: 4px 8px; border-radius: 8px; border: 2px solid var(--fg);
+  background: #fff; font-size: 14px; line-height: 1.25; text-align: center; }
+.hint b { font-weight: 600; }
+.hint::after { content: ""; position: absolute; left: 50%; bottom: -8px; width: 12px; height: 12px; margin-left: -6px;
+  background: #fff; border-right: 2px solid var(--fg); border-bottom: 2px solid var(--fg); transform: rotate(45deg); }
+
+.note { position: absolute; left: 12px; top: 14px; width: 300px; height: 112px; padding: 9px 12px;
+  border: 2px solid var(--red); border-radius: 10px; background: var(--red-light); color: var(--red); }
+.note.good { border-color: var(--green); background: var(--green-light); color: var(--green); }
+.note.info { border-color: var(--fg); background: var(--light-yellow); color: var(--fg); }
+.note strong { display: block; font-size: 21px; line-height: 1.2; }
+.note span { display: block; margin-top: 3px; font-size: 14.5px; line-height: 1.3; }
+
+.side { position: absolute; left: 660px; top: 12px; width: 320px; height: 376px; display: flex; flex-direction: column; gap: 10px; }
+.side h3, .condp h3, .checkp h3 { background: var(--soft); border-bottom: 1px solid var(--line); padding: 6px 12px; font-size: 13px; font-weight: 600; color: var(--muted);
+  border-radius: 10px 10px 0 0; }
+.codep ol { list-style: none; padding: 6px 7px 7px; display: grid; gap: 2px; }
+.codep li { display: flex; align-items: center; gap: 8px; height: 23px; padding: 0 8px; border-radius: 5px;
+  border-left: 3px solid transparent; font: 14px/1 var(--mono); white-space: nowrap; transition: background .25s; }
+.codep li em { margin-left: auto; font: 400 12.5px var(--sans); color: var(--muted); }
+.codep li em.chg { color: var(--green); font-weight: 600; }
+.codep li.sub { height: 17px; font: 600 11.5px/1 var(--sans); letter-spacing: .07em; text-transform: uppercase; color: var(--muted); padding-top: 4px; }
+.codep li.sub.t1c { color: var(--t1); } .codep li.sub.t2c { color: var(--t2); }
+.codep li.active { background: var(--light-yellow); font-weight: 600; }
+.codep li.active em { color: var(--fg); }
+.codep li.active.w { background: var(--orange-light); color: #7c2d12; }
+.rulep { flex: 1; min-height: 0; }
+.rulep .blk { padding: 4px 10px 3px; }
+.rulep .bh { display: flex; align-items: baseline; gap: 8px; margin-bottom: 1px; white-space: nowrap; }
+.rulep .bh code { font-size: 14px; font-weight: 600; }
+.rulep .bh em { margin-left: auto; font: 400 12.5px var(--sans); color: var(--muted); }
+.rulep .row { display: grid; grid-template-columns: 100px 1fr; gap: 8px; align-items: center; min-height: 22px; padding: 0 8px;
+  border-radius: 6px; font-size: 14.5px; line-height: 1.25; transition: background .25s, color .25s; }
+.rulep .row.active { background: var(--light-yellow); }
+.rulep .row.active.w { background: var(--orange-light); color: #7c2d12; }
+
+.condp { position: absolute; left: 660px; top: 12px; width: 320px; height: 376px; overflow: hidden; }
+.condp ol { list-style: none; padding: 7px; display: grid; gap: 6px; }
+.condp li { display: grid; grid-template-columns: 30px 1fr; gap: 8px; align-items: start; padding: 6px 8px; border-radius: 8px;
+  border: 1.5px solid var(--line); color: var(--muted); transition: background .3s, color .3s, border-color .3s; }
+.condp li .num { width: 26px; height: 26px; border-radius: 50%; border: 2px solid currentColor; display: grid; place-items: center;
+  font: 600 14px/1 var(--mono); }
+.condp li b { display: block; font-size: 15px; line-height: 1.25; }
+.condp li small { display: block; font-size: 13px; line-height: 1.3; }
+.condp li { opacity: 0; transform: translateY(6px); transition: opacity .4s, transform .4s, background .3s; }
+.condp li.lit { opacity: 1; transform: none; color: var(--fg); border-color: var(--fg); }
+.condp li.now { background: var(--light-yellow); }
+.condp li.lit .num { background: var(--fg); color: #fff; border-color: var(--fg); }
+
+.callfx { position: absolute; left: 0; top: 0; width: 1000px; height: 400px; pointer-events: none; overflow: visible;
+  opacity: 0; transition: opacity .3s; }
+.callfx.on { opacity: 1; }
+.callfx .under { fill: none; stroke: #0d0f13; stroke-width: 6; stroke-linecap: round; opacity: .85; }
+.callfx .line { fill: none; stroke: var(--yellow); stroke-width: 3; stroke-dasharray: 9 6; stroke-linecap: round;
+  animation: march 1s linear infinite; }
+.callfx.cw .line { stroke: var(--orange); }
+.callfx .head { fill: var(--yellow); stroke: #0d0f13; stroke-width: 1.5; stroke-linejoin: round; }
+.callfx.cw .head { fill: var(--orange); }
+@keyframes march { to { stroke-dashoffset: -15; } }
+
+/* ---------- Verwandlung ---------- */
+.fadeable { transition: opacity .6s; }
+.faded .fadeable { opacity: .1; }
+.morph { position: absolute; left: 0; top: 0; width: 640px; height: 400px; pointer-events: none; overflow: visible; }
+.mnode { transition: transform .9s cubic-bezier(.4,0,.2,1), opacity .5s; opacity: 0; }
+.mnode.on { opacity: 1; }
+.mnode circle, .mnode rect { fill: #fff; stroke: var(--fg); stroke-width: 2.5; transition: stroke .3s, fill .3s; }
+.mnode.res rect { fill: var(--soft); }
+.mnode text { font: 600 17px var(--sans); fill: var(--fg); text-anchor: middle; dominant-baseline: central; }
+.mnode.cyc circle, .mnode.cyc rect { stroke: var(--red); stroke-width: 3.5; fill: var(--red-light); }
+.mnode circle.inst { fill: var(--fg); stroke: none; opacity: 0; transition: opacity .4s; }
+.mnode.inst-on circle.inst { opacity: 1; }
+.morph .gedge:not(.off) { transition-delay: .75s; }
+.mlab text { font: 600 13.5px var(--sans); text-anchor: middle; }
+.resp p.txt { padding: 8px 12px 4px; font-size: 15px; line-height: 1.35; }
+.resp .lrow { border-radius: 8px; margin: 0 6px; transition: background .3s; }
+.resp .lrow.hl { background: var(--light-yellow); }
+.resp .lrow.hl.w { background: var(--orange-light); }
+.tow { position: absolute; left: 318px; top: 116px; width: 120px; height: 70px; opacity: 0;
+  transform: translateX(240px); transition: transform 1.4s cubic-bezier(.3,.7,.3,1), opacity .3s; }
+.tow.on { opacity: 1; transform: translateX(0); }
+.tow .x { opacity: 0; transition: opacity .35s 1.4s; }
+.tow.on .x { opacity: 1; }
+.towlab { position: absolute; left: 278px; top: 66px; width: 200px; padding: 4px 8px; border-radius: 8px; border: 2px solid var(--red);
+  background: var(--red-light); color: var(--red); font-size: 13.5px; line-height: 1.25; text-align: center; font-weight: 600; }
+.towlab.reveal.on { transition-delay: 1.5s; }
+
+/* ---------- Ressourcengraph ---------- */
+.graph { position: absolute; left: 0; top: 0; width: 640px; height: 400px; }
+.gnode { transition: opacity .4s; }
+.gnode.off { opacity: 0; }
+.gnode circle, .gnode rect { fill: #fff; stroke: var(--fg); stroke-width: 2.5; transition: stroke .3s, fill .3s; }
+.gnode text { font: 600 17px var(--sans); fill: var(--fg); text-anchor: middle; dominant-baseline: central; }
+.gnode.res rect { fill: var(--soft); }
+.gnode.cyc circle, .gnode.cyc rect { stroke: var(--red); stroke-width: 3.5; fill: var(--red-light); }
+.gedge { transition: opacity .4s; }
+.gedge.off { opacity: 0; }
+.gedge path { fill: none; stroke-width: 2.8; }
+.gedge.hold path { stroke: var(--fg); marker-end: url(#m-hold); }
+.gedge.want path { stroke: var(--orange); stroke-dasharray: 8 5; marker-end: url(#m-want); }
+.gedge.cyc path { stroke: var(--red); stroke-width: 4; stroke-dasharray: 10 6; marker-end: url(#m-cyc); animation: march 0.9s linear infinite; }
+.gedge text { font: 600 13px var(--sans); fill: var(--muted); text-anchor: middle; }
+.gedge.cyc text { fill: var(--red); }
+.legend .lrow { display: grid; grid-template-columns: 150px 1fr; align-items: center; gap: 8px; padding: 4px 10px; font-size: 14.5px; line-height: 1.25; }
+.legend .lrow svg { width: 150px; height: 44px; }
+.ttab { flex: 1; min-height: 0; }
+.ttab table { border-collapse: collapse; margin: 10px 12px; width: calc(100% - 24px); font-size: 15px; }
+.ttab th, .ttab td { border: 1.5px solid var(--fg); padding: 4px 8px; text-align: center; transition: background .3s; }
+.ttab th:first-child, .ttab td:first-child { text-align: left; font-weight: 600; }
+.ttab th { background: var(--soft); font-family: var(--mono); }
+.ttab tr.hl td { background: var(--light-yellow); }
+.ttab tr.hl.w td { background: var(--orange-light); }
+.ttab .tnote { padding: 0 12px 8px; font-size: 13.5px; line-height: 1.3; color: var(--muted); }
+
+/* ---------- Bankier ---------- */
+.bank .tbl { position: absolute; }
+.bank table { border-collapse: collapse; width: 100%; font-size: 15.5px; }
+.bank th, .bank td { border: 1.5px solid var(--fg); padding: 3px 8px; text-align: center; transition: background .3s, color .3s, opacity .3s; }
+.bank th { background: var(--soft); font-weight: 600; font-size: 13.5px; }
+.bank td:first-child { font-weight: 600; text-align: left; }
+.bank .cap2 { font-size: 13px; font-weight: 600; color: var(--muted); letter-spacing: .06em; text-transform: uppercase; margin-bottom: 4px; }
+.bank tr.ok td { background: var(--green-light); color: var(--green); }
+.bank tr.no td { background: var(--red-light); color: var(--red); }
+.bank tr.done td { color: #9aa0ab; background: #f6f7f9; }
+.bank tr.cur td { background: var(--light-yellow); }
+.bank .tbl, .bank .avail { transition: outline-color .3s, box-shadow .3s; outline: 3px dashed transparent; outline-offset: 7px; border-radius: 4px; }
+.bank .focus { outline-color: #d97706; }
+.bank .avail.focus { box-shadow: 0 0 0 10px rgba(255,212,0,.35); }
+.bank td.hc { background: #ffe8c2; font-weight: 700; color: #7c2d12; }
+.bankfx { position: absolute; left: 0; top: 0; width: 1000px; height: 400px; pointer-events: none; overflow: visible; z-index: 5; }
+.bankfx .under { fill: none; stroke: #0d0f13; stroke-width: 6; stroke-linecap: round; opacity: .8; }
+.bankfx .line { fill: none; stroke: #e0a400; stroke-width: 3; stroke-dasharray: 9 6; stroke-linecap: round; animation: march 1s linear infinite; }
+.bankfx .line.ok { stroke: #2f8a1a; } .bankfx .line.no { stroke: #c2410c; }
+.bankfx .head { fill: #e0a400; stroke: #0d0f13; stroke-width: 1.5; } .bankfx .head.ok { fill: #2f8a1a; } .bankfx .head.no { fill: #c2410c; }
+.bankfx text { font: 600 13px var(--sans); fill: #16181d; paint-order: stroke; stroke: #fff; stroke-width: 4px; }
+.chip { position: absolute; left: 0; top: 0; z-index: 6; padding: 4px 10px; border-radius: 8px; background: var(--yellow); border: 2px solid #0d0f13;
+  font: 700 16px/1.1 var(--mono); color: #0d0f13; white-space: nowrap; opacity: 0; pointer-events: none; box-shadow: 0 4px 10px rgba(0,0,0,.25); }
+.chip small { display: block; font: 600 10.5px var(--sans); }
+.bank tr.give td { background: #ffe8c2; }
+.bank .tbl tr, .bank .avail, #chk li { transition: opacity .35s; }
+.bank.spot .tbl tr:not(:first-child):not(.lit), .bank.spot .avail:not(.lit), .bank.spot #chk li:not(.lit) { opacity: .28; }
+.bank.spot .avail.lit { box-shadow: 0 0 0 4px var(--yellow); }
+.bank.spot .tbl tr.lit td { box-shadow: inset 0 0 0 2px #d97706; }
+.avbadge { position: absolute; right: 10px; top: 8px; padding: 2px 8px; border-radius: 6px; font: 700 15px var(--mono); opacity: 0; transition: opacity .3s; }
+.avbadge.on { opacity: 1; } .avbadge.minus { background: #fde3c8; color: #7c2d12; } .avbadge.plus { background: #d8f0cf; color: #1f5f12; }
+.bank em.runl { font-style: normal; font-size: 12px; font-weight: 700; color: #7c2d12; background: var(--light-yellow); padding: 0 5px; border-radius: 4px; margin-left: 6px; }
+#chk li .cmpx { font: 600 13px var(--mono); }
+.bank .avail .cell.hc { box-shadow: 0 0 0 3px #d97706; }
+.bank tr.empty td { color: transparent; }
+.avail { position: absolute; left: 640px; top: 12px; width: 340px; height: 118px; padding: 8px 14px; text-align: center;
+  background: var(--fg); color: #fff; border-radius: 12px; }
+.avail .label { color: #c9ced8; }
+.avail .vals { display: flex; justify-content: center; gap: 14px; margin-top: 6px; }
+.avail .cell { width: 108px; height: 62px; border-radius: 8px; background: #20242c; display: grid; place-items: center; }
+.avail .cell small { display: block; font-size: 12px; color: #c9ced8; line-height: 1; }
+.avail .cell b { font: 600 34px/1 var(--mono); color: var(--yellow); }
+.checkp { position: absolute; left: 640px; top: 142px; width: 340px; height: 246px; padding: 0; overflow: hidden; }
+.checkp ul { list-style: none; margin: 0; padding: 8px 10px; display: grid; gap: 5px; }
+.checkp li { display: grid; grid-template-columns: 34px 1fr auto; gap: 8px; align-items: center; padding: 4px 8px; border-radius: 7px;
+  font-size: 15px; border: 1.5px solid var(--line); transition: background .3s, color .3s; }
+.checkp li code { font-size: 14px; }
+.checkp li .res { font-weight: 600; }
+.checkp li.ok { background: var(--green-light); color: var(--green); border-color: var(--green); }
+.checkp li.no { background: var(--red-light); color: var(--red); border-color: var(--red); }
+.checkp li.done { color: #9aa0ab; }
+.checkp .calc { margin: 2px 10px 0; padding: 7px 10px; border-radius: 8px; background: var(--light-yellow); font: 600 15px/1.35 var(--mono); text-align: center; }
+.checkp .calc small { display: block; font: 400 13px var(--sans); color: var(--muted); }
+.bnote { position: absolute; left: 20px; top: 300px; width: 600px; height: 88px; padding: 8px 14px; border: 2px solid var(--green);
+  border-radius: 10px; background: var(--green-light); color: var(--green); }
+.bnote strong { display: block; font-size: 20px; }
+.bnote span { font-size: 15px; }
+
+/* ---------- Merke ---------- */
+.summary { display: grid; gap: 12px; padding: 14px 20px; }
+.rule { height: 116px; display: grid; grid-template-columns: 48px 1fr; align-items: center; gap: 16px; padding: 10px 20px; }
+.rule .icon { width: 40px; height: 40px; }
+.rule h2 { font-size: 22px; }
+.rule p { font-size: 17.5px; line-height: 1.35; }
+.rule p code { font-size: 16px; }
+.rule.first { background: var(--light-yellow); }
+
+/* ---------- Text und Steuerung ---------- */
+.cap { margin-top: 8px; min-height: 116px; }
+.cap h1 { margin: 0 0 3px; font-size: 23px; line-height: 1.2; font-weight: 600; }
+.cap p { font-size: 20px; line-height: 1.36; }
+.cap code { background: var(--soft); border-radius: 4px; padding: 0 4px; font-size: .88em; }
+.controls { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+button { font: 600 16px/1.3 var(--sans); cursor: pointer; border: 1.5px solid var(--fg); border-radius: 8px;
+  background: #fff; color: var(--fg); padding: 6px 13px; }
+button:hover:not(:disabled) { box-shadow: inset 0 0 0 1px currentColor; }
+button:disabled { opacity: .35; cursor: default; }
+button:focus-visible { outline: 3px solid var(--t1); outline-offset: 2px; }
+.dots { display: flex; flex-wrap: wrap; gap: 5px; }
+.dot { width: 30px; height: 30px; padding: 0; border-radius: 50%; border-color: var(--line); font: 600 14px var(--mono); }
+.dot[aria-current="step"] { background: var(--fg); color: #fff; border-color: var(--fg); }
+#next { min-width: 210px; background: var(--fg); color: #fff; margin-left: auto; }
+#next.play { background: var(--yellow); color: var(--fg); }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+}
+</style>
+</head>
+<body>
+<svg class="definitions" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <defs>
+    <symbol id="i-closed" viewBox="0 0 32 32"><rect x="6" y="14" width="20" height="14" rx="3"/><path d="M10 14V9a6 6 0 0 1 12 0v5m-6 5v4"/></symbol>
+    <symbol id="i-open" viewBox="0 0 32 32"><rect x="6" y="14" width="20" height="14" rx="3"/><path d="M10 14V9a6 6 0 0 1 12 0m-6 10v4"/></symbol>
+    <symbol id="i-cycle" viewBox="0 0 32 32"><path d="M24 11a10 10 0 0 0-17 3m1 7a10 10 0 0 0 17-3M24 5v6h-6M8 27v-6h6"/></symbol>
+    <symbol id="i-graph" viewBox="0 0 32 32"><circle cx="8" cy="9" r="4"/><rect x="20" y="5" width="8" height="8" rx="1"/><circle cx="24" cy="24" r="4"/><rect x="4" y="20" width="8" height="8" rx="1"/><path d="M12 9h7m5 4v6m-4 5h-7m-5-4v-7"/></symbol>
+    <symbol id="i-order" viewBox="0 0 32 32"><path d="M6 9h14m-14 7h20M6 23h10"/><path d="M24 5l3 4-3 4"/></symbol>
+  </defs>
+  <defs>
+    <marker id="m-hold" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#16181d"/></marker>
+    <marker id="m-want" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#f08a24"/></marker>
+    <marker id="m-cyc" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#a52a21"/></marker>
+    <marker id="m-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="#a52a21"/></marker>
+  </defs>
+</svg>
+
+<main class="wrap">
+  <header class="top">
+    <span><strong>KGÜ 7</strong> · Deadlock</span>
+    <span id="progress"></span>
+  </header>
+
+  <div class="stagebox" id="stagebox">
+    <div class="stage" id="stage">
+
+      <!-- Engstelle -->
+      <section class="scene" data-scene="road" aria-label="Die Engstelle">
+        <svg class="road fadeable" viewBox="0 0 640 400" aria-hidden="true">
+          <text id="engText" x="320" y="196" text-anchor="middle" font-family="IBM Plex Sans, sans-serif" font-size="12.5" font-weight="600" fill="#5d6370" letter-spacing="1">ENGSTELLE · NUR EINE SPUR</text>
+          <rect x="0" y="206" width="160" height="88" fill="#2b303b"/>
+          <rect x="480" y="206" width="160" height="88" fill="#2b303b"/>
+          <rect x="150" y="226" width="340" height="48" fill="#2b303b"/>
+          <rect id="segA" class="seg" x="150" y="226" width="170" height="48" fill="#fff" fill-opacity="0"/>
+          <rect id="segB" class="seg" x="320" y="226" width="170" height="48" fill="#fff" fill-opacity="0"/>
+          <path d="M0 207.5H150V227.5H490V207.5H640M0 292.5H150V272.5H490V292.5H640" fill="none" stroke="#8a909c" stroke-width="2"/>
+          <path d="M150 208V292M490 208V292" stroke="#5d6370" stroke-width="2"/>
+          <path d="M6 250H140M500 250H634" stroke="#c9ced8" stroke-width="2" stroke-dasharray="12 10"/>
+          <path d="M320 228V272" stroke="#fff" stroke-width="2" stroke-dasharray="5 5"/>
+          <text x="235" y="259" text-anchor="middle" font-family="IBM Plex Sans, sans-serif" font-size="26" font-weight="600" fill="#8a909c" opacity=".55">A</text>
+          <text x="405" y="259" text-anchor="middle" font-family="IBM Plex Sans, sans-serif" font-size="26" font-weight="600" fill="#8a909c" opacity=".55">B</text>
+          <g id="oneway" class="reveal">
+            <path d="M560 176V206" stroke="#5d6370" stroke-width="3"/>
+            <rect x="490" y="132" width="140" height="44" rx="5" fill="#1f5fbf" stroke="#fff" stroke-width="2.5"/>
+            <path d="M504 154H600M588 144l14 10-14 10" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+            <text x="560" y="128" text-anchor="middle" font-family="IBM Plex Sans, sans-serif" font-size="13" font-weight="600" fill="#16181d">Einbahnstraße</text>
+            <path d="M262 250h34m-10-7 10 7-10 7M432 250h34m-10-7 10 7-10 7" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" opacity=".85"/>
+          </g>
+          <g id="cx1" class="reveal">
+            <rect x="152" y="222" width="166" height="56" rx="6" fill="none" stroke="#ffd400" stroke-width="4" stroke-dasharray="10 6"/>
+            <rect x="322" y="222" width="166" height="56" rx="6" fill="none" stroke="#ffd400" stroke-width="4" stroke-dasharray="10 6"/>
+          </g>
+          <g id="cx1t" class="reveal" font-family="IBM Plex Sans, sans-serif" font-size="13" font-weight="600" fill="#16181d" text-anchor="middle">
+            <text x="235" y="293">nur 1 Auto</text><text x="405" y="293">nur 1 Auto</text></g>
+          <g id="cx2" class="reveal" fill="none" stroke="#f08a24" stroke-width="3.5" stroke-dasharray="8 5" stroke-linecap="round">
+            <path d="M292 232Q372 128 448 220" marker-end="url(#m-want)"/>
+            <path d="M348 232Q268 128 192 220" marker-end="url(#m-want)"/>
+          </g>
+          <g id="cx4" class="reveal" fill="none" stroke="#a52a21" stroke-width="4" stroke-linecap="round">
+            <path d="M250 204Q320 116 388 200" marker-end="url(#m-red)"/>
+            <path d="M378 268Q320 336 266 270" marker-end="url(#m-red)"/>
+            <g font-family="IBM Plex Sans, sans-serif" font-size="13" font-weight="600" fill="#a52a21" stroke="none" text-anchor="middle">
+              <text x="320" y="148">Kreis: T1 → B → T2 → A → T1</text></g>
+          </g>
+        </svg>
+        <div class="mpole fadeable" style="left:232px"></div>
+        <div class="mpole fadeable" style="left:402px"></div>
+        <div class="mboard fadeable" id="boardA" style="left:173px"><p class="label">Mutex A</p><div class="val"></div><p class="sub"></p></div>
+        <div class="mboard fadeable" id="boardB" style="left:343px"><p class="label">Mutex B</p><div class="val"></div><p class="sub"></p></div>
+        <div class="hint reveal" id="hint1" style="left:96px"><b>T1</b> hält A,<br>wartet auf B</div>
+        <div class="hint reveal" id="hint2" style="left:394px"><b>T2</b> hält B,<br>wartet auf A</div>
+        <div class="tow" id="tow" aria-hidden="true"><svg viewBox="0 0 120 70" width="120" height="70">
+          <g stroke="#16181d" stroke-width="2" stroke-linejoin="round">
+            <rect x="4" y="22" width="34" height="28" rx="5" fill="#e0a21b"/><rect x="10" y="27" width="16" height="11" rx="2" fill="#cfe0f3"/>
+            <rect x="36" y="36" width="76" height="14" rx="3" fill="#d6b04a"/>
+            <path d="M90 36L104 10M104 10l10 6" fill="none" stroke-width="3" stroke-linecap="round"/>
+            <path d="M114 16v12a4 4 0 1 1-6 0" fill="none" stroke-width="2.5" stroke-linecap="round"/>
+            <circle cx="20" cy="54" r="8" fill="#16181d"/><circle cx="94" cy="54" r="8" fill="#16181d"/>
+            <circle cx="20" cy="54" r="3" fill="#8a909c" stroke="none"/><circle cx="94" cy="54" r="3" fill="#8a909c" stroke="none"/>
+          </g>
+          <g class="x" stroke="#a52a21" stroke-width="7" stroke-linecap="round"><path d="M14 6L106 66M106 6L14 66"/></g>
+        </svg></div>
+        <div class="towlab reveal" id="towlab">Abschleppen verboten:<br>nur T1 selbst gibt A frei</div>
+        <div class="note reveal" id="note"><strong></strong><span></span></div>
+        <div class="cars fadeable" id="cars"></div>
+        <svg class="morph" id="morph" viewBox="0 0 640 400" aria-hidden="true">
+          <g id="mlab" class="mlab reveal">
+            <text x="235" y="293" fill="#16181d">Ressource A</text><text x="405" y="293" fill="#16181d">Ressource B</text>
+            <text x="262" y="196" fill="#2f5fb8">Thread T1</text><text x="378" y="196" fill="#7a4fd0">Thread T2</text>
+          </g>
+          <g id="mpark" class="reveal">
+            <rect x="452" y="26" width="120" height="50" rx="3" fill="#f1f2f5" stroke="#16181d" stroke-width="2.5"/>
+            <circle cx="484" cy="51" r="6" fill="#16181d"/><circle cx="512" cy="51" r="6" fill="#16181d"/><circle cx="540" cy="51" r="6" fill="#16181d"/>
+            <text x="512" y="96" text-anchor="middle" font-family="IBM Plex Sans, sans-serif" font-size="13.5" font-weight="600" fill="#16181d">Parkhaus: 1 Ressource,</text>
+            <text x="512" y="113" text-anchor="middle" font-family="IBM Plex Sans, sans-serif" font-size="13.5" font-weight="600" fill="#16181d">3 Instanzen (3 Plätze)</text>
+          </g>
+          <g id="medges"></g>
+          <g id="mnodes"></g>
+        </svg>
+        <div class="side reveal" id="sideCode">
+          <div class="panel codep"><h3 id="code-title">Code · lock = pthread_mutex_lock</h3><ol id="code"></ol></div>
+          <div class="panel rulep" id="rules"></div>
+        </div>
+        <div class="side reveal" id="resp">
+          <div class="panel resp" style="flex:1">
+            <h3>Was ist eine Ressource?</h3>
+            <p class="txt">Alles, was ein Thread <b>exklusiv</b> braucht: ein Mutex, ein Drucker, eine Datei. Halten kann sie immer nur <b>ein</b> Thread gleichzeitig.</p>
+            <p class="txt" style="padding-top:2px">Hier: Abschnitt A und B sind die Ressourcen, die Autos T1 und T2 die Threads.</p>
+          </div>
+          <div class="panel resp legend">
+            <h3>Notation (Folie)</h3>
+            <div class="lrow" id="lrow-want"><svg viewBox="0 0 150 44"><circle cx="22" cy="22" r="17" fill="#fff" stroke="#16181d" stroke-width="2"/><text x="22" y="22" font-size="13" font-weight="600" text-anchor="middle" dominant-baseline="central" font-family="IBM Plex Sans">T</text><path d="M41 22H104" stroke="#f08a24" stroke-width="2.6" stroke-dasharray="7 4" marker-end="url(#m-want)"/><rect x="108" y="10" width="38" height="24" fill="#f1f2f5" stroke="#16181d" stroke-width="2"/><text x="127" y="22" font-size="13" font-weight="600" text-anchor="middle" dominant-baseline="central" font-family="IBM Plex Sans">R</text></svg><span>Thread <b>wartet</b> auf R</span></div>
+            <div class="lrow" id="lrow-hold"><svg viewBox="0 0 150 44"><circle cx="22" cy="22" r="17" fill="#fff" stroke="#16181d" stroke-width="2"/><text x="22" y="22" font-size="13" font-weight="600" text-anchor="middle" dominant-baseline="central" font-family="IBM Plex Sans">T</text><path d="M106 22H43" stroke="#16181d" stroke-width="2.6" marker-end="url(#m-hold)"/><rect x="108" y="10" width="38" height="24" fill="#f1f2f5" stroke="#16181d" stroke-width="2"/><text x="127" y="22" font-size="13" font-weight="600" text-anchor="middle" dominant-baseline="central" font-family="IBM Plex Sans">R</text></svg><span>Thread <b>hält</b> R</span></div>
+          </div>
+        </div>
+        <div class="panel condp reveal" id="condp">
+          <h3>Vier Bedingungen für einen Deadlock</h3>
+          <ol id="conds">
+            <li><span class="num">1</span><span><b>Exklusive Ressourcen</b><small>Mutual Exclusion: In jeden Abschnitt passt nur ein Auto.</small></span></li>
+            <li><span class="num">2</span><span><b>Hold and Wait</b><small>Halten und weitere anfordern, ohne freizugeben.</small></span></li>
+            <li><span class="num">3</span><span><b>No Preemption</b><small>Kein externes Zurückfordern: niemand nimmt den Mutex weg.</small></span></li>
+            <li><span class="num">4</span><span><b>Circular Wait</b><small>Zirkuläre Abhängigkeit: T1 → B → T2 → A → T1.</small></span></li>
+          </ol>
+        </div>
+        <svg class="callfx" id="callfx" viewBox="0 0 1000 400" aria-hidden="true">
+          <path class="under" id="call-under"/><path class="line" id="call-line"/><path class="head" id="call-head"/>
+          <path class="under" id="call-under2"/><path class="line" id="call-line2"/><path class="head" id="call-head2"/>
+        </svg>
+      </section>
+
+      <!-- Ressourcengraph -->
+      <section class="scene" data-scene="graph" aria-label="Ressourcengraph">
+        <svg class="graph" id="graph" viewBox="0 0 640 400" aria-hidden="true"></svg>
+        <div class="side">
+          <div class="panel legend">
+            <h3>Notation (Folie)</h3>
+            <div class="lrow"><svg viewBox="0 0 150 44"><circle cx="22" cy="22" r="17" fill="#fff" stroke="#16181d" stroke-width="2"/><text x="22" y="22" font-size="13" font-weight="600" text-anchor="middle" dominant-baseline="central" font-family="IBM Plex Sans">P</text><path d="M41 22H104" stroke="#f08a24" stroke-width="2.6" stroke-dasharray="7 4" marker-end="url(#m-want)"/><rect x="108" y="10" width="38" height="24" fill="#f1f2f5" stroke="#16181d" stroke-width="2"/><text x="127" y="22" font-size="13" font-weight="600" text-anchor="middle" dominant-baseline="central" font-family="IBM Plex Sans">R</text></svg><span>P <b>wartet</b> auf R</span></div>
+            <div class="lrow"><svg viewBox="0 0 150 44"><circle cx="22" cy="22" r="17" fill="#fff" stroke="#16181d" stroke-width="2"/><text x="22" y="22" font-size="13" font-weight="600" text-anchor="middle" dominant-baseline="central" font-family="IBM Plex Sans">P</text><path d="M106 22H43" stroke="#16181d" stroke-width="2.6" marker-end="url(#m-hold)"/><rect x="108" y="10" width="38" height="24" fill="#f1f2f5" stroke="#16181d" stroke-width="2"/><text x="127" y="22" font-size="13" font-weight="600" text-anchor="middle" dominant-baseline="central" font-family="IBM Plex Sans">R</text></svg><span>P <b>hält</b> R</span></div>
+          </div>
+          <div class="panel ttab"><h3 id="ttitle"></h3><table id="ttable"></table><p class="tnote" id="tnote"></p></div>
+        </div>
+        <div class="note reveal" id="gnote" style="left:322px;top:142px;width:232px;height:auto;min-height:70px"><strong></strong><span></span></div>
+      </section>
+
+      <!-- Bankier -->
+      <section class="scene bank" data-scene="bank" aria-label="Bankier-Algorithmus">
+        <div class="tbl" id="fNeed" style="left:20px;top:12px;width:290px"><p class="cap2">Aktueller Restbedarf</p><table id="needT"></table></div>
+        <div class="tbl" id="fAlloc" style="left:330px;top:12px;width:290px"><p class="cap2">Aktuelle Belegungen</p><table id="allocT"></table></div>
+        <div class="tbl" id="fIter" style="left:20px;top:150px;width:600px"><p class="cap2">Iterationen</p><table id="iterT"></table></div>
+        <div class="avail" id="fAvail"><div class="avbadge" id="avBadge"></div><p class="label">Verfügbar</p><div class="vals"><div class="cell"><span><small>A</small><b id="avA">1</b></span></div><div class="cell"><span><small>B</small><b id="avB">1</b></span></div></div></div>
+        <div class="panel checkp"><h3 id="chkTitle">Restbedarf ≤ verfügbar?</h3><ul id="chk"></ul><div class="calc reveal" id="calc"></div></div>
+        <svg class="bankfx" id="bankfx" viewBox="0 0 1000 400" aria-hidden="true"></svg>
+        <div class="chip" id="chip"></div>
+      </section>
+
+      <!-- Merke -->
+      <section class="scene summary" data-scene="summary" aria-label="Merke">
+        <div class="panel rule first"><svg class="icon" aria-hidden="true"><use href="#i-cycle"/></svg>
+          <div><h2>Deadlock: alle vier Bedingungen zugleich</h2><p>Exklusive Ressourcen, Hold and Wait, No Preemption und Circular Wait. Fehlt eine, gibt es keinen Deadlock.</p></div></div>
+        <div class="panel rule reveal" data-from="1"><svg class="icon" aria-hidden="true"><use href="#i-graph"/></svg>
+          <div><h2>Ressourcengraph: Kreis suchen</h2><p>Prozess → Ressource: wartet. Ressource → Prozess: hält. Gibt es einen Kreis, ist Circular Wait erfüllt.</p></div></div>
+        <div class="panel rule reveal" data-from="2"><svg class="icon" aria-hidden="true"><use href="#i-order"/></svg>
+          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:14px"><div><h2>Prevention</h2><p>Verhindern: vorher eine Bedingung brechen, z. B. gleiche Lock-Reihenfolge.</p></div><div><h2>Avoidance</h2><p>Vermeiden: beim Laufen prüfen, z. B. Bankier.</p></div><div><h2>Detection</h2><p>Erkennen: Kreis im Ressourcengraph suchen.</p></div></div></div>
+      </section>
+    </div>
+  </div>
+
+  <div class="cap" aria-live="polite" aria-atomic="true">
+    <h1 id="title"></h1>
+    <p id="caption"></p>
+  </div>
+  <nav class="controls ctl" aria-label="Steuerung">
+    <button id="prev" type="button" title="Zurück (linke Pfeiltaste)" aria-label="Zurück">←</button>
+    <div class="dots" id="dots" role="group" aria-label="Teile"></div>
+    <button id="reset" type="button" title="Teil neu (R)" aria-label="Teil neu">↺</button>
+    <button id="again" type="button" title="Letzte Animation wiederholen (W)">Nochmal</button>
+    <button id="pause" type="button" title="Animation anhalten / fortsetzen (P)" aria-pressed="false">Pause</button>
+    <button id="next" type="button" title="Weiter (rechte Pfeiltaste oder Leertaste)">Weiter →</button>
+  </nav>
+</main>
+
+<script>
+/* Pause: hält Timer und alle laufenden Animationen an (Taste P). Jede andere Bedienung setzt zuerst fort. */
+(() => {
+  const nativeSet = window.setTimeout.bind(window);
+  const nativeClear = window.clearTimeout.bind(window);
+  const timers = new Map();
+  let nextId = 1, paused = false, frozen = [];
+  window.setTimeout = (fn, ms = 0, ...args) => {
+    const id = nextId++;
+    const t = { run: () => { timers.delete(id); fn(...args); }, left: Math.max(0, ms), due: 0, h: null };
+    timers.set(id, t);
+    if (!paused) { t.due = performance.now() + t.left; t.h = nativeSet(t.run, t.left); }
+    return id;
+  };
+  window.clearTimeout = id => {
+    const t = timers.get(id);
+    if (t) { nativeClear(t.h); timers.delete(id); } else nativeClear(id);
+  };
+  function button() { return document.getElementById("pause"); }
+  function show() {
+    const b = button(); if (!b) return;
+    b.textContent = paused ? "Fortsetzen" : "Pause";
+    b.classList.toggle("paused", paused);
+    b.setAttribute("aria-pressed", String(paused));
+  }
+  function pause() {
+    if (paused) return;
+    paused = true;
+    const now = performance.now();
+    for (const t of timers.values()) { nativeClear(t.h); t.left = Math.max(0, t.due - now); }
+    frozen = document.getAnimations().filter(a => a.playState === "running");
+    frozen.forEach(a => a.pause());
+    show();
+  }
+  function resume() {
+    if (!paused) return;
+    paused = false;
+    frozen.forEach(a => { try { a.play(); } catch (e) {} });
+    frozen = [];
+    const now = performance.now();
+    for (const t of timers.values()) { t.due = now + t.left; t.h = nativeSet(t.run, t.left); }
+    show();
+  }
+  const toggle = () => (paused ? resume() : pause());
+  document.addEventListener("keydown", e => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key.toLowerCase() === "p") { if (!e.repeat) toggle(); e.preventDefault(); e.stopImmediatePropagation(); return; }
+    resume();
+  }, true);
+  document.addEventListener("click", e => {
+    const b = button();
+    if (b && b.contains(e.target)) { toggle(); return; }
+    if (e.target.closest("button")) resume();
+  }, true);
+  document.addEventListener("DOMContentLoaded", show);
+})();
+</script>
+<style>
+#pause.paused { background: var(--yellow, #ffd400); border-color: var(--fg, #111); }
+</style>
+<script>
+(() => {
+  "use strict";
+
+  const $ = id => document.getElementById(id);
+  const stage = $("stage");
+  const scenes = [...stage.querySelectorAll("[data-scene]")];
+  const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
+  const SVGNS = "http://www.w3.org/2000/svg";
+
+  function reveal(node, visible) {
+    node.classList.toggle("on", visible);
+    node.setAttribute("aria-hidden", String(!visible));
+  }
+
+  /* ---------- Autos ---------- */
+  const COLORS = { T1: "#2f5fb8", T2: "#7a4fd0" };
+  const SPOT = {
+    L: { x: 70, y: 272, r: 0 }, A1: { x: 262, y: 250, r: 0 }, B1: { x: 400, y: 250, r: 0 },
+    R: { x: 570, y: 228, r: 180 }, B2: { x: 378, y: 250, r: 180 }, M2: { x: 320, y: 250, r: 180 },
+    Q1: { x: 108, y: 272, r: 0 }, Q2: { x: 40, y: 272, r: 0 }
+  };
+  const PATHS = {
+    "L>A1": [SPOT.L, { x: 128, y: 272, r: 0 }, { x: 178, y: 250, r: 0 }, SPOT.A1],
+    "R>B2": [SPOT.R, { x: 512, y: 228, r: 180 }, { x: 462, y: 250, r: 180 }, SPOT.B2],
+    "A1>B1": [SPOT.A1, SPOT.B1],
+    "B1>out": [SPOT.B1, { x: 462, y: 250, r: 0 }, { x: 512, y: 272, r: 0 }, { x: 610, y: 272, r: 0 }, { x: 672, y: 272, r: 0, o: 0 }],
+    "R>M2": [SPOT.R, { x: 512, y: 228, r: 180 }, { x: 462, y: 250, r: 180 }, SPOT.M2],
+    "Q1>A1": [SPOT.Q1, { x: 138, y: 272, r: 0 }, { x: 178, y: 250, r: 0 }, SPOT.A1],
+    "Q2>Q1": [SPOT.Q2, SPOT.Q1],
+    "Q1>B1": [SPOT.Q1, { x: 138, y: 272, r: 0 }, { x: 178, y: 250, r: 0 }, SPOT.A1, SPOT.B1]
+  };
+  const cars = {};
+  for (const id of Object.keys(COLORS)) {
+    const node = document.createElement("div");
+    node.className = "car gone";
+    node.innerHTML = `<div class="body"><div class="ring"></div><svg viewBox="0 0 58 30" aria-hidden="true">
+        <rect x="9" y="0" width="11" height="5" rx="1.5" fill="#0d0f13"/><rect x="39" y="0" width="11" height="5" rx="1.5" fill="#0d0f13"/>
+        <rect x="9" y="25" width="11" height="5" rx="1.5" fill="#0d0f13"/><rect x="39" y="25" width="11" height="5" rx="1.5" fill="#0d0f13"/>
+        <rect x="1" y="3" width="56" height="24" rx="8" fill="${COLORS[id]}" stroke="#0d0f13" stroke-width="1.5"/>
+        <rect x="36" y="6.5" width="9" height="17" rx="3" fill="#cfe0f3" opacity=".9"/>
+        <rect x="7" y="7.5" width="6" height="15" rx="2" fill="#cfe0f3" opacity=".65"/>
+        <rect x="53.5" y="6" width="3" height="5" rx="1" fill="#ffd400"/><rect x="53.5" y="19" width="3" height="5" rx="1" fill="#ffd400"/>
+      </svg></div><div class="tag">${id}</div><div class="badge"></div>`;
+    $("cars").append(node);
+    cars[id] = { node, body: node.querySelector(".body"), badge: node.querySelector(".badge") };
+  }
+  const tr = p => `translate(${p.x - 29}px, ${p.y - 15}px)`;
+  const rot = p => `rotate(${p.r}deg)`;
+
+  /* ---------- Code und Regel ---------- */
+  const CODE = {
+    dl: [
+      { sub: "Thread 1 (Auto T1)", c: "t1c" },
+      { k: "t1a", t: "lock(&amp;A);", h: "A belegen" },
+      { k: "t1b", t: "lock(&amp;B);", h: "B belegen" },
+      { k: "t1c", t: "fahren();", h: "durch die Engstelle" },
+      { k: "t1d", t: "unlock(&amp;B); unlock(&amp;A);", h: "" },
+      { sub: "Thread 2 (Auto T2)", c: "t2c" },
+      { k: "t2a", t: "lock(&amp;B);", h: "B belegen" },
+      { k: "t2b", t: "lock(&amp;A);", h: "A belegen" },
+      { k: "t2c", t: "fahren();", h: "durch die Engstelle" },
+      { k: "t2d", t: "unlock(&amp;A); unlock(&amp;B);", h: "" }],
+    fix: [
+      { sub: "Thread 1 (Auto T1)", c: "t1c" },
+      { k: "t1a", t: "lock(&amp;A);", h: "erst A" },
+      { k: "t1b", t: "lock(&amp;B);", h: "dann B" },
+      { k: "t1c", t: "fahren();", h: "" },
+      { k: "t1d", t: "unlock(&amp;B); unlock(&amp;A);", h: "" },
+      { sub: "Thread 2 (Auto T2)", c: "t2c" },
+      { k: "t2a", t: "lock(&amp;A);", h: "erst A", chg: true },
+      { k: "t2b", t: "lock(&amp;B);", h: "dann B", chg: true },
+      { k: "t2c", t: "fahren();", h: "" },
+      { k: "t2d", t: "unlock(&amp;B); unlock(&amp;A);", h: "" }]
+  };
+  const RULE = [
+    { k: "l-ok", a: "wenn frei", b: "→ belegen, weiter" },
+    { k: "l-wait", a: "wenn belegt", b: "→ warten", w: true }];
+
+  const isWait = state => state.rule === "l-wait";
+  let callHidden = false;
+
+  function renderSide(state) {
+    $("code").innerHTML = CODE[state.code].map(line => line.sub
+      ? `<li class="sub ${line.c}">${line.sub}</li>`
+      : `<li class="${line.k === state.hl ? "active" + (isWait(state) ? " w" : "") : ""}"><span>${line.t}</span><em class="${line.chg ? "chg" : ""}">${line.h}</em></li>`).join("");
+    $("rules").innerHTML = `<div class="blk"><div class="bh"><code>lock(&amp;X)</code><em>macht intern:</em></div>${RULE.map(row =>
+      `<div class="row${row.k === state.rule ? " active" : ""}${row.w ? " w" : ""}"><span>${row.a}</span><span>${row.b}</span></div>`).join("")}</div>`;
+  }
+
+  function renderBoard(id, owner) {
+    const board = $("board" + id);
+    board.querySelector(".val").innerHTML = owner
+      ? `<svg class="icon" aria-hidden="true"><use href="#i-closed"/></svg><span class="chip" style="color:${COLORS[owner]}">${owner}</span>`
+      : `<svg class="icon" aria-hidden="true"><use href="#i-open"/></svg><span>frei</span>`;
+    board.querySelector(".sub").textContent = owner ? "belegt" : "offen";
+    const seg = $("seg" + id);
+    seg.setAttribute("fill", owner ? COLORS[owner] : "#fff");
+    seg.setAttribute("fill-opacity", owner ? ".32" : "0");
+  }
+  function renderBoards(state) { renderBoard("A", state.own.A); renderBoard("B", state.own.B); }
+
+  function drawCall(state) {
+    const fx = $("callfx");
+    const who = state.who;
+    const tone = isWait(state);
+    for (const [id, car] of Object.entries(cars)) {
+      car.node.classList.toggle("caller", who === id);
+      car.node.classList.toggle("cw", who === id && tone);
+    }
+    fx.classList.toggle("cw", tone);
+    const line = $("code").querySelector("li.active");
+    const box = fx.getBoundingClientRect();
+    const scale = box.width / 1000;
+    const spot = who && state.cars[who];
+    if (callHidden || !spot || !line || !scale || state.side !== "code") { fx.classList.remove("on"); return; }
+    const p = SPOT[spot];
+    const from = { x: p.x, y: p.y - 42 };
+    const lr = line.getBoundingClientRect();
+    const to = { x: (lr.left - box.left) / scale - 4, y: (lr.top + lr.height / 2 - box.top) / scale };
+    const c1 = { x: from.x, y: Math.min(from.y - 60, to.y + 40) };
+    const c2 = { x: to.x - 130, y: to.y };
+    const d = `M${from.x},${from.y} C${c1.x},${c1.y} ${c2.x},${c2.y} ${to.x - 10},${to.y}`;
+    $("call-under").setAttribute("d", d);
+    $("call-line").setAttribute("d", d);
+    $("call-head").setAttribute("d", `M${to.x},${to.y} l-13,-7 v14 z`);
+    // Zweiter Pfeil rechts: von der Codezeile zur Regel, die gerade gilt ("was die Funktion intern macht").
+    const row = $("rules").querySelector(".row.active");
+    let d2 = "", h2 = "";
+    if (row) {
+      const rr = row.getBoundingClientRect();
+      const y1 = to.y;
+      const y2 = (rr.top + rr.height / 2 - box.top) / scale;
+      const x0 = (lr.right - box.left) / scale + 9;
+      d2 = `M${x0},${y1} C${x0 + 19},${y1} ${x0 + 19},${y2} ${x0 + 12},${y2}`;
+      h2 = `M${x0},${y2} l13,-7 v14 z`;
+    }
+    $("call-under2").setAttribute("d", d2);
+    $("call-line2").setAttribute("d", d2);
+    $("call-head2").setAttribute("d", h2);
+    fx.classList.add("on");
+  }
+
+  /* ---------- Verwandlung: Engstelle wird Ressourcengraph ---------- */
+  const MN = {
+    A: { road: { x: 235, y: 250 }, graph: { x: 320, y: 108 } },
+    B: { road: { x: 405, y: 250 }, graph: { x: 320, y: 368 } },
+    T1: { road: { x: 262, y: 250 }, graph: { x: 110, y: 238 }, p: 1 },
+    T2: { road: { x: 378, y: 250 }, graph: { x: 530, y: 238 }, p: 1 }
+  };
+  const ME = [
+    { id: "A>T1", from: "A", to: "T1", kind: "hold", label: "hält" },
+    { id: "B>T2", from: "B", to: "T2", kind: "hold", label: "hält" },
+    { id: "T1>B", from: "T1", to: "B", kind: "want", label: "wartet auf" },
+    { id: "T2>A", from: "T2", to: "A", kind: "want", label: "wartet auf" }];
+  const mEls = { nodes: {}, edges: {} };
+  function buildMorph() {
+    for (const e of ME) {
+      const a = MN[e.from].graph, b = MN[e.to].graph;
+      const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy), ux = dx / len, uy = dy / len;
+      const s = boundary(MN[e.from], dx, dy) + 3, t = boundary(MN[e.to], dx, dy) + 5;
+      const x1 = a.x + ux * s, y1 = a.y + uy * s, x2 = b.x - ux * t, y2 = b.y - uy * t;
+      const mx = (x1 + x2) / 2, my = (y1 + y2) / 2, ox = mx - 320, oy = my - 238, ol = Math.hypot(ox, oy) || 1;
+      const el = document.createElementNS(SVGNS, "g");
+      el.setAttribute("class", "gedge off " + e.kind);
+      el.innerHTML = `<path d="M${x1},${y1} L${x2},${y2}"/><text x="${mx + ox / ol * 40}" y="${my + oy / ol * 22 + 4}">${e.label}</text>`;
+      $("medges").append(el);
+      mEls.edges[e.id] = el;
+    }
+    for (const [id, n] of Object.entries(MN)) {
+      const el = document.createElementNS(SVGNS, "g");
+      el.setAttribute("class", "mnode" + (n.p ? "" : " res"));
+      el.innerHTML = (n.p ? `<circle r="30"/>` : `<rect x="-36" y="-22" width="72" height="44" rx="3"/><circle class="inst" cx="22" cy="0" r="5"/>`)
+        + `<text x="${n.p ? 0 : -8}">${id}</text>`;
+      $("mnodes").append(el);
+      mEls.nodes[id] = el;
+    }
+  }
+
+  function renderMorph(state) {
+    const m = state.morph || 0;
+    document.querySelector('[data-scene="road"]').classList.toggle("faded", m >= 2);
+    reveal($("mlab"), m === 1);
+    $("engText").style.opacity = m >= 1 || state.cond ? 0 : 1;
+    for (const [id, el] of Object.entries(mEls.nodes)) {
+      const pos = m >= 3 ? MN[id].graph : MN[id].road;
+      el.style.transform = `translate(${pos.x}px, ${pos.y}px)`;
+      el.classList.toggle("on", m >= 2);
+      el.classList.toggle("cyc", m >= 5);
+      el.classList.toggle("inst-on", m >= 6);
+    }
+    reveal($("mpark"), m >= 6);
+    for (const e of ME) {
+      const el = mEls.edges[e.id];
+      el.classList.toggle("off", !((m >= 3 && e.kind === "hold") || m >= 4));
+      el.classList.toggle("cyc", m >= 5);
+    }
+    $("lrow-hold").classList.toggle("hl", m === 3);
+    $("lrow-want").classList.toggle("hl", m === 4);
+    $("lrow-want").classList.toggle("w", m === 4);
+  }
+
+  function renderRoad(state) {
+    renderBoards(state);
+    renderSide(state);
+    reveal($("sideCode"), state.side === "code");
+    reveal($("condp"), state.side === "cond");
+    reveal($("resp"), state.side === "res");
+    renderMorph(state);
+    [...$("conds").children].forEach((li, i) => {
+      li.classList.toggle("lit", state.cond > i);
+      li.classList.toggle("now", state.cond === i + 1);
+    });
+    reveal($("oneway"), !!state.oneway);
+    reveal($("cx1"), state.cond === 1 || state.morph === 1);
+    reveal($("cx1t"), state.cond === 1);
+    reveal($("cx2"), state.cond === 2);
+    reveal($("hint1"), state.cond === 2);
+    reveal($("hint2"), state.cond === 2);
+    $("tow").classList.toggle("on", state.cond === 3);
+    reveal($("towlab"), state.cond === 3);
+    reveal($("cx4"), state.cond >= 4);
+    for (const [id, car] of Object.entries(cars)) {
+      const spot = state.cars[id];
+      car.node.classList.toggle("gone", !spot);
+      if (spot) {
+        car.node.style.transform = tr(SPOT[spot]);
+        car.body.style.transform = rot(SPOT[spot]);
+      }
+      const waiting = state.waiting.includes(id);
+      car.node.classList.toggle("waiting", waiting);
+      car.node.classList.toggle("woke", state.woke === id);
+      car.badge.textContent = waiting ? "wartet" : state.woke === id ? "geweckt" : "";
+    }
+    drawCall(state);
+    showNote($("note"), state.note);
+  }
+
+  function showNote(note, data) {
+    reveal(note, !!data);
+    if (data) {
+      note.className = note.className.replace(/\b(good|info)\b/g, "").trim() + " " + (data.kind || "");
+      note.classList.add("reveal", "on");
+      note.querySelector("strong").textContent = data.title;
+      note.querySelector("span").textContent = data.detail;
+    }
+  }
+
+  /* ---------- Ressourcengraph ---------- */
+  const GRAPHS = {
+    aufg: {
+      title: "Folien-Aufgabe 1",
+      cols: ["P0", "P1", "P2"], hold: ["E", "B", "C"], want: ["A,B", "C", "D,E"],
+      nodes: { D: { x: 80, y: 62 }, P2: { x: 270, y: 62, p: 1 }, C: { x: 440, y: 62 }, P1: { x: 580, y: 62, p: 1 },
+        E: { x: 270, y: 200 }, A: { x: 80, y: 338 }, P0: { x: 270, y: 338, p: 1 }, B: { x: 580, y: 338 } },
+      edges: [
+        { id: "E>P0", from: "E", to: "P0", kind: "hold" },
+        { id: "B>P1", from: "B", to: "P1", kind: "hold" },
+        { id: "C>P2", from: "C", to: "P2", kind: "hold" },
+        { id: "P0>A", from: "P0", to: "A", kind: "want" },
+        { id: "P0>B", from: "P0", to: "B", kind: "want" },
+        { id: "P1>C", from: "P1", to: "C", kind: "want" },
+        { id: "P2>D", from: "P2", to: "D", kind: "want" },
+        { id: "P2>E", from: "P2", to: "E", kind: "want" }],
+      cycle: ["P0>B", "B>P1", "P1>C", "C>P2", "P2>E", "E>P0"], cycleNodes: ["P0", "B", "P1", "C", "P2", "E"]
+    }
+  };
+  const gEls = {};
+  function boundary(node, dx, dy) {
+    const len = Math.hypot(dx, dy);
+    if (node.p) return 30 / 1;
+    const t = Math.min(36 / Math.abs(dx || 1e-9), 22 / Math.abs(dy || 1e-9));
+    return Math.min(t * len, len);
+  }
+  (function buildGraphs() {
+    const svg = $("graph");
+    for (const [gid, g] of Object.entries(GRAPHS)) {
+      const group = document.createElementNS(SVGNS, "g");
+      group.setAttribute("id", "g-" + gid);
+      gEls[gid] = { group, edges: {}, nodes: {} };
+      for (const e of g.edges) {
+        const a = g.nodes[e.from], b = g.nodes[e.to];
+        const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy);
+        const ux = dx / len, uy = dy / len;
+        const s = boundary(a, dx, dy) + 3, t = boundary(b, dx, dy) + 5;
+        const x1 = a.x + ux * s, y1 = a.y + uy * s, x2 = b.x - ux * t, y2 = b.y - uy * t;
+        const el = document.createElementNS(SVGNS, "g");
+        el.setAttribute("class", "gedge off " + e.kind);
+        el.innerHTML = `<path d="M${x1},${y1} L${x2},${y2}"/>` + (e.label
+          ? `<text x="${(x1 + x2) / 2 + (uy > 0 ? -1 : 1) * 30 * Math.sign(ux)}" y="${(y1 + y2) / 2 - 8}">${e.label}</text>` : "");
+        group.append(el);
+        gEls[gid].edges[e.id] = el;
+      }
+      for (const [nid, n] of Object.entries(g.nodes)) {
+        const el = document.createElementNS(SVGNS, "g");
+        el.setAttribute("class", "gnode" + (n.p ? "" : " res"));
+        el.innerHTML = (n.p ? `<circle cx="${n.x}" cy="${n.y}" r="30"/>` : `<rect x="${n.x - 36}" y="${n.y - 22}" width="72" height="44" rx="3"/>`)
+          + `<text x="${n.x}" y="${n.y}">${nid}</text>`;
+        group.append(el);
+        gEls[gid].nodes[nid] = el;
+      }
+      svg.append(group);
+    }
+  })();
+  buildMorph();
+
+  function renderGraph(state) {
+    const g = GRAPHS[state.g];
+    for (const [gid, els] of Object.entries(gEls)) {
+      els.group.style.display = gid === state.g ? "" : "none";
+    }
+    const els = gEls[state.g];
+    for (const e of g.edges) {
+      const el = els.edges[e.id];
+      const on = state.show.includes(e.kind);
+      el.classList.toggle("off", !on);
+      el.classList.toggle("cyc", !!state.cyc && g.cycle.includes(e.id));
+    }
+    for (const [nid, el] of Object.entries(els.nodes)) el.classList.toggle("cyc", !!state.cyc && g.cycleNodes.includes(nid));
+    $("ttitle").textContent = g.title;
+    $("ttable").innerHTML = `<tr><th>${state.g === "road" ? "Thread" : "Prozess"}</th>${g.cols.map(c => `<th>${c}</th>`).join("")}</tr>`
+      + `<tr class="${state.row === "hold" ? "hl" : ""}"><td>Hält BM</td>${g.hold.map(c => `<td>${c}</td>`).join("")}</tr>`
+      + `<tr class="${state.row === "want" ? "hl w" : ""}"><td>Fordert BM an</td>${g.want.map(c => `<td>${c}</td>`).join("")}</tr>`;
+    $("tnote").textContent = "BM = Betriebsmittel, also eine Ressource.";
+    showNote($("gnote"), state.note);
+  }
+
+  /* ---------- Bankier ---------- */
+  const DATA = {
+    1: { need: { P1: [2, 4], P2: [0, 1], P3: [3, 2] }, alloc: { P1: [1, 1], P2: [2, 1], P3: [0, 2] },
+         iter: [["0", "–", 1, 1], ["1", "Prozess 2", 3, 2], ["2", "Prozess 3", 3, 4], ["3", "Prozess 1", 4, 5]] },
+    2: { need: { P1: [2, 0], P2: [0, 1], P3: [1, 1] }, alloc: { P1: [1, 1], P2: [1, 1], P3: [1, 1] },
+         iter: [["0", "–", 1, 0], ["", "", "", ""], ["", "", "", ""], ["", "", "", ""]] }
+  };
+  let NEED = DATA[1].need, ALLOC = DATA[1].alloc, ITER = DATA[1].iter;
+  function renderBank(state) {
+    ({ need: NEED, alloc: ALLOC, iter: ITER } = DATA[state.ex || 1]);
+    const fx = document.getElementById("bankfx"); if (fx) fx.innerHTML = "";
+    const over = state.over || { need: {}, alloc: {} }, cmp = state.cmp || {}, done = state.done || [];
+    const spot = state.spot || [];
+    document.querySelector('[data-scene="bank"]').classList.toggle("spot", spot.length > 0);
+    const rowCls = p => [done.includes(p) ? "done" : state.cur === p ? "cur" : (cmp[p] || "")].join(" ");
+    const col = state.col === "A" ? 0 : state.col === "B" ? 1 : -1;
+    const tbl = (key, data, ov, mark) => `<tr><th>Prozess</th><th>A</th><th>B</th></tr>` + Object.keys(data).map(p => {
+      const v = ov[p] || data[p];
+      const lit = spot.includes(`${key}:${p}`) ? " lit" : "";
+      const run = key === "alloc" && state.run === p ? `<em class="runl">läuft → fertig</em>` : "";
+      return `<tr class="${rowCls(p)}${lit}"><td>Prozess ${p[1]}${run}</td>${v.map((x, i) => `<td class="${mark && i === col ? "hc" : ""}">${x}</td>`).join("")}</tr>`;
+    }).join("");
+    $("needT").innerHTML = tbl("need", NEED, over.need, false);
+    $("allocT").innerHTML = tbl("alloc", ALLOC, over.alloc, true);
+    const focus = [].concat(state.focus || []);
+    [["need", "fNeed"], ["alloc", "fAlloc"], ["iter", "fIter"], ["avail", "fAvail"]].forEach(([k, id]) => $(id).classList.toggle("focus", focus.includes(k)));
+    document.querySelectorAll("#fAvail .cell").forEach((c, i) => c.classList.toggle("hc", i === col));
+    $("fAvail").classList.toggle("lit", spot.includes("avail"));
+    $("iterT").innerHTML = `<tr><th>Iteration</th><th>Fertiger Prozess</th><th>Verfügbar A</th><th>Verfügbar B</th></tr>` +
+      ITER.map((r, i) => `<tr class="${i >= state.rows ? "empty" : i === state.rows - 1 && i > 0 ? "cur" : ""}${spot.includes("iter:" + i) ? " lit" : ""}"><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td><td>${r[3]}</td></tr>`).join("");
+    $("avA").textContent = state.av[0];
+    $("avB").textContent = state.av[1];
+    const badge = $("avBadge");
+    badge.className = "avbadge" + (state.badge ? " on " + state.badge.k : "");
+    badge.textContent = state.badge ? state.badge.t : "";
+    $("chk").innerHTML = Object.keys(NEED).map(p => {
+      const n = NEED[p], st = done.includes(p) ? "done" : (cmp[p] || "");
+      const lit = spot.includes("chk:" + p) ? " lit" : "";
+      let mid, res = "";
+      if (st === "done") { mid = "fertig, alles zurückgegeben"; res = "fertig"; }
+      else if (cmp[p]) {
+        const a = n[0] <= state.av[0], b = n[1] <= state.av[1];
+        mid = `<span class="cmpx">A ${n[0]}≤${state.av[0]} ${a ? "✓" : "✗"} · B ${n[1]}≤${state.av[1]} ${b ? "✓" : "✗"}</span>`;
+        res = cmp[p] === "ok" ? "passt" : "passt nicht";
+      } else mid = `<code>(${n.join(",")}) ≤ (${state.av.join(",")})?</code>`;
+      return `<li class="${st}${lit}"><b>P${p[1]}</b><span>${mid}</span><span class="res">${res}</span></li>`;
+    }).join("");
+    const calc = $("calc");
+    reveal(calc, !!state.calc);
+    if (state.calc) calc.innerHTML = state.calc;
+  }
+
+  function renderSteps(scene, k) {
+    scene.querySelectorAll("[data-from]").forEach(node => reveal(node, k >= +node.dataset.from));
+  }
+
+  /* ---------- Inhalt ---------- */
+  const road = { side: "code", code: "dl", cond: 0, own: { A: null, B: null }, cars: { T1: "L", T2: "R" }, waiting: [], woke: null,
+    hl: null, rule: null, who: null, ask: null, note: null, morph: 0 };
+  const go = label => ({ label });
+  // Bankier: ein Klick pro Prüfung, drei Klicks pro fertigem Prozess. Keine langen Pfeile, nur Spotlight.
+  const BANK_STEPS = (() => {
+    const N = { P1: [2, 4], P2: [0, 1], P3: [3, 2] }, A = { P1: [1, 1], P2: [2, 1], P3: [0, 2] };
+    const add = (a, b) => [a[0] + b[0], a[1] + b[1]], sub = (a, b) => [a[0] - b[0], a[1] - b[1]];
+    const f = v => `(${v.join(",")})`;
+    const steps = [];
+    let av = [1, 1], over = { need: {}, alloc: {} }, done = [], rows = 1, first = true;
+    const snap = extra => ({ av: [...av], over: JSON.parse(JSON.stringify(over)), done: [...done], rows, focus: null, col: null,
+      cur: null, run: null, badge: null, calc: null, cmp: {}, spot: null, ...extra });
+    for (const winner of ["P2", "P3", "P1"]) {
+      const cmp = {};
+      for (const p of ["P1", "P2", "P3"].filter(q => !done.includes(q))) {
+        const n = N[p], okA = n[0] <= av[0], okB = n[1] <= av[1], ok = okA && okB;
+        cmp[p] = ok ? "ok" : "no";
+        steps.push({ patch: snap({ cmp: { ...cmp }, spot: [`need:${p}`, "avail", `chk:${p}`] }),
+          say: (first ? "Jetzt die Prüfung, Prozess für Prozess. " : "") +
+            `<b>${p}</b>: Restbedarf ${f(n)} mit Verfügbar ${f(av)} vergleichen. A: ${n[0]} ≤ ${av[0]}? ${okA ? "ja" : "nein"}. B: ${n[1]} ≤ ${av[1]}? ${okB ? "ja" : "nein"}. ` +
+            (ok ? `Also <b>passt</b> ${p}: Es kann fertig werden.` : `Also <b>passt ${p} nicht</b>.`) });
+        first = false;
+        if (p === winner) break;
+      }
+      const p = winner, n = N[p], max = add(A[p], n), before = [...av];
+      av = sub(av, n); over.need[p] = [0, 0]; over.alloc[p] = max;
+      steps.push({ motion: go(`1. ${p} bekommt ${f(n)}`), patch: snap({ cur: p, badge: { t: `−${f(n)} an ${p}`, k: "minus" }, spot: [`need:${p}`, `alloc:${p}`, "avail"] }),
+        say: `<b>1.</b> Das System gibt ${p} seinen Restbedarf ${f(n)}. Verfügbar sinkt von ${f(before)} auf <b>${f(av)}</b>. ${p} hält jetzt ${f(max)}.` });
+      steps.push({ patch: snap({ cur: p, run: p, spot: [`alloc:${p}`] }),
+        say: `<b>2.</b> Jetzt hat ${p} alles, was es braucht. ${p} läuft und wird <b>fertig</b>.` });
+      const low = [...av];
+      av = add(av, max); over.alloc[p] = [0, 0]; done.push(p);
+      steps.push({ motion: go(`3. ${p} gibt alles zurück`), patch: snap({ badge: { t: `+${f(max)} von ${p}`, k: "plus" }, spot: [`alloc:${p}`, "avail"], calc: `${f(low)} + ${f(max)} = ${f(av)}<small>${p} gibt alles zurück</small>` }),
+        say: `<b>3.</b> ${p} gibt <b>alles</b> zurück, was es hält: ${f(low)} + ${f(max)} = <b>${f(av)}</b>.` });
+      rows++;
+      steps.push({ patch: snap({ spot: ["avail", `iter:${rows - 1}`] }),
+        say: `Das tragen wir unten ein: Runde ${rows - 1}, fertig ist Prozess ${p[1]}, verfügbar jetzt ${f(av)}.` });
+    }
+    steps.push({ patch: snap({ calc: "Reihenfolge: P2, P3, P1<small>alle fertig, also ein sicherer Zustand</small>" }),
+      say: "Alle drei Prozesse sind fertig geworden, in der Reihenfolge P2, P3, P1. Also ist der Zustand <b>sicher</b>: Es kann kein Deadlock entstehen. Am Ende ist wieder alles frei: 4 A und 5 B." });
+    // Zweites Beispiel: unsicher
+    const N2 = { P1: [2, 0], P2: [0, 1], P3: [1, 1] }, av2 = [1, 0];
+    const base2 = { ex: 2, av: av2, over: { need: {}, alloc: {} }, done: [], rows: 1, focus: null, col: null, cur: null, run: null, badge: null, calc: null, cmp: {}, spot: null };
+    steps.push({ patch: { ...base2, spot: ["avail"] },
+      say: "Zum Vergleich ein zweites, kurzes Beispiel mit anderen Zahlen. Verfügbar ist nur noch <b>(1,0)</b>: ein A, kein B. Kann jetzt noch jemand fertig werden?" });
+    const cmp2 = {};
+    for (const p of ["P1", "P2", "P3"]) {
+      const n = N2[p], okA = n[0] <= av2[0], okB = n[1] <= av2[1];
+      cmp2[p] = "no";
+      steps.push({ patch: { ...base2, cmp: { ...cmp2 }, spot: [`need:${p}`, "avail", `chk:${p}`] },
+        say: `<b>${p}</b>: Restbedarf ${f(n)} mit ${f(av2)} vergleichen. A: ${n[0]} ≤ ${av2[0]}? ${okA ? "ja" : "nein"}. B: ${n[1]} ≤ ${av2[1]}? ${okB ? "ja" : "nein"}. Also <b>passt ${p} nicht</b>.` });
+    }
+    steps.push({ patch: { ...base2, cmp: { ...cmp2 }, calc: "Keine Reihenfolge: unsicher<small>kein Prozess kann sicher fertig werden</small>" },
+      say: "Niemand passt, die Iterationen bleiben nach Zeile 0 leer. Es gibt <b>keine</b> Reihenfolge, in der alle fertig werden: Der Zustand ist <b>unsicher</b>. Jeder wartet auf etwas, das gerade niemand frei hat. Gibt keiner freiwillig etwas zurück, ist das ein Deadlock." });
+    steps.push({ patch: { ...base2, cmp: { ...cmp2 }, calc: "Keine Reihenfolge: unsicher<small>kein Prozess kann sicher fertig werden</small>" },
+      say: "Was macht der Bankier damit? Er lässt es gar nicht so weit kommen: Würde eine Zuteilung in so einen unsicheren Zustand führen, gibt er die Ressource <b>nicht</b> her, und der Prozess muss erst warten. Unsicher heißt noch nicht sicher Deadlock, vielleicht gibt ein Prozess vorher etwas ab. Aber das System kann nicht mehr <b>garantieren</b>, dass alle fertig werden." });
+    return steps;
+  })();
+  const DEAD = { ...road, own: { A: "T1", B: "T2" }, cars: { T1: "A1", T2: "B2" }, waiting: ["T1", "T2"] };
+
+  const parts = [
+    {
+      title: "Deadlock: zwei Autos, eine Engstelle",
+      scene: "road",
+      initial: road,
+      intro: "Eine Engstelle mit zwei Abschnitten, <b>A</b> und <b>B</b>. Jeder Abschnitt ist ein Mutex: Wer reinfährt, muss ihn vorher mit <code>lock</code> belegen. T1 kommt von links, T2 von rechts.",
+      steps: [
+        { motion: go("T1: lock(A)"), patch: { who: "T1", own: { A: "T1", B: null }, cars: { T1: "A1", T2: "R" }, hl: "t1a", rule: "l-ok", ask: "A" },
+          say: "T1 ruft <code>lock(&amp;A)</code> auf. A ist frei, also gehört A jetzt T1, und T1 fährt in Abschnitt A." },
+        { motion: go("T2: lock(B)"), patch: { who: "T2", own: { A: "T1", B: "T2" }, cars: { T1: "A1", T2: "B2" }, hl: "t2a", rule: "l-ok", ask: "B" },
+          say: "Gleichzeitig ruft T2 <code>lock(&amp;B)</code> auf. B ist frei, also gehört B jetzt T2, und T2 fährt in Abschnitt B." },
+        { motion: go("T1: lock(B)"), patch: { who: "T1", waiting: ["T1"], hl: "t1b", rule: "l-wait", ask: "B" },
+          say: "T1 will weiter und ruft <code>lock(&amp;B)</code> auf. B gehört T2, also wartet T1. Abschnitt A gibt T1 dabei nicht ab." },
+        { motion: go("T2: lock(A)"), patch: { who: "T2", waiting: ["T1", "T2"], hl: "t2b", rule: "l-wait", ask: "A" },
+          say: "T2 ruft <code>lock(&amp;A)</code> auf. A gehört T1, also wartet auch T2. Beide stehen jetzt Nase an Nase." },
+        { patch: { who: null, hl: null, rule: null, note: { title: "Deadlock", detail: "T1 wartet auf T2, T2 wartet auf T1. Keiner gibt etwas ab: Das Programm hängt für immer." } },
+          say: "Das ist ein <b>Deadlock</b>: Zwei Threads blockieren sich gegenseitig. Jeder wartet auf einen Mutex, den der andere hält, und keiner kommt je wieder frei." }
+      ]
+    },
+    {
+      title: "Die vier Bedingungen",
+      scene: "road",
+      initial: { ...DEAD, side: "cond", cond: 0 },
+      intro: "Wann entsteht so ein Deadlock? Es müssen <b>vier Bedingungen</b> gleichzeitig erfüllt sein. Wir finden alle vier in unserer Engstelle wieder.",
+      steps: [
+        { patch: { cond: 1 }, say: "Bedingung 1, <b>Exklusive Ressourcen</b> (Mutual Exclusion): Jeder Abschnitt ist genau ein Auto breit. Solange T1 auf A steht, kommt kein zweites Auto hinein. Genauso hat ein Mutex höchstens einen Besitzer." },
+        { patch: { cond: 2 }, say: "Bedingung 2, <b>Hold and Wait</b>: T1 bleibt auf A stehen und wartet dabei auf B, der orange Pfeil. T2 bleibt auf B und wartet auf A. Keiner gibt ab, was er schon hat." },
+        { patch: { cond: 3 }, say: "Bedingung 3, <b>No Preemption</b>: Ein Abschleppwagen könnte T1 von A wegziehen, aber das ist verboten. Niemand nimmt einem Thread den Mutex weg. Freigeben kann ihn nur T1 selbst, mit <code>unlock</code>." },
+        { patch: { cond: 4 }, say: "Bedingung 4, <b>Circular Wait</b>: Oben wartet T1 auf B, und B hält T2. Unten wartet T2 auf A, und A hält T1. Die Wartekette schließt sich zu einem <b>Kreis</b>." },
+        { patch: { cond: 5, note: { title: "Alle 4 zugleich: Deadlock", detail: "Darum hängt das Programm. Fehlt nur eine Bedingung, gibt es keinen Deadlock.", kind: "info" } },
+          say: "Sind alle vier erfüllt, gibt es einen Deadlock. Umgekehrt reicht es, <b>eine</b> Bedingung zu brechen. Das machen wir gleich in der Lösung." }
+      ]
+    },
+    {
+      title: "Vom Bild zum Ressourcengraph",
+      scene: "road",
+      initial: { ...DEAD, side: "res", morph: 0, note: { title: "Deadlock erkennen", detail: "Zeichnen, wer was hält und wer worauf wartet. Ein Kreis zeigt Circular Wait.", kind: "info" } },
+      intro: "Wie <b>erkennt</b> man einen Deadlock? Man zeichnet, wer was hält und wer worauf wartet: den <b>Ressourcengraph</b>. Ein Kreis darin zeigt Circular Wait. Genau diese Prüfung kann auch das Betriebssystem machen und dann reagieren, zum Beispiel einen Prozess abbrechen.",
+      steps: [
+        { patch: { morph: 1, note: null }, say: "Zuerst: Was ist eine <b>Ressource</b>? Alles, was ein Thread exklusiv braucht, rechts im Kasten. In unserer Engstelle sind die Abschnitte <b>A</b> und <b>B</b> die Ressourcen, also die zwei Mutexe. Die Autos <b>T1</b> und <b>T2</b> sind die Threads." },
+        { patch: { morph: 2 }, say: "Jetzt wird daraus ein Graph. Jede Ressource wird ein <b>Kasten</b>, jeder Thread ein <b>Kreis</b>. Die Straße blenden wir aus." },
+        { patch: { morph: 3 }, say: "Wir ziehen die Formen auseinander. T1 stand auf A, also <b>hält</b> T1 die Ressource A: Pfeil von A zu T1. Genauso von B zu T2. Ressource → Thread heißt <b>hält</b>." },
+        { patch: { morph: 4 }, say: "T1 wartet auf B, T2 wartet auf A. Im Graph wird das ein Pfeil vom Thread zur Ressource: Thread → Ressource heißt <b>wartet auf</b>." },
+        { patch: { morph: 5, note: { title: "Kreis = Circular Wait", detail: "T1 → B → T2 → A → T1: Du landest wieder am Start." } },
+          say: "Folge den Pfeilen: T1 → B → T2 → A → T1. Du landest wieder am Start, also ein <b>Kreis</b>. Ein Kreis im Ressourcengraph weist die Circular-Wait-Bedingung nach." },
+        { patch: { morph: 6, note: { title: "Zusatz: Instanzen", detail: "1 Instanz je Ressource: Kreis = Deadlock. Mehrere Instanzen: Kreis nötig, aber nicht hinreichend.", kind: "info" } },
+          say: "Zusatz, nicht auf der Folie: Die Punkte im Kasten sind <b>Instanzen</b>: wie oft es die Ressource gibt. Ein Mutex, also ein Abschnitt, hat genau eine. Das Parkhaus von der Semaphore war <b>eine</b> Ressource mit <b>3</b> Instanzen. Mit nur einer Instanz heißt ein Kreis sicher Deadlock. Mit mehreren kann sich ein Kreis noch auflösen." }
+      ]
+    },
+    {
+      title: "Folien-Aufgabe 1: Ressourcengraph",
+      scene: "graph",
+      initial: { g: "aufg", show: [], cyc: false, row: null, note: null },
+      intro: "Drei Prozesse und fünf Betriebsmittel, rechts die Tabelle von der Folie. Zeichne den Ressourcengraph. Gibt es einen Deadlock?",
+      steps: [
+        { patch: { show: ["hold"], row: "hold" }, say: "Zuerst die Zeile <b>Hält BM</b>. P0 hält E, P1 hält B, P2 hält C: drei Pfeile von der Ressource zum Prozess." },
+        { patch: { show: ["hold", "want"], row: "want" }, say: "Jetzt <b>Fordert BM an</b>: P0 → A und P0 → B, P1 → C, P2 → D und P2 → E. Das sind Pfeile vom Prozess zur Ressource." },
+        { patch: { cyc: true, row: null, note: { title: "Kreis: Deadlock", detail: "P0 → B → P1 → C → P2 → E → P0" } },
+          say: "Suche einen Kreis: P0 → B → P1 → C → P2 → E → P0. Wieder am Start, also gibt es einen Kreis, und P0, P1 und P2 warten für immer aufeinander: <b>Deadlock</b>." },
+        { patch: { note: { title: "A und D helfen nicht", detail: "Sie sind frei. Aber P0 braucht A und B, P2 braucht D und E.", kind: "info" } },
+          say: "A und D gehört niemand, sie sind frei. Das rettet aber keinen: P0 braucht zusätzlich B, und P2 braucht zusätzlich E. Beide hängen im Kreis." }
+      ]
+    },
+    {
+      title: "Lösung: gleiche Reihenfolge",
+      scene: "road",
+      initial: { ...road, code: "dl", cars: { T1: "Q1", T2: "Q2" }, note: { title: "Ziel: nie ein Deadlock", detail: "Drei Wege: Prevention, Avoidance, Detection.", kind: "info" } },
+      intro: "Unser eigentliches Ziel: Ein Programm soll <b>nie</b> in einem Deadlock hängen bleiben. Dafür gibt es drei Wege: <b>Deadlock Prevention</b> (Verhindern), <b>Deadlock Avoidance</b> (Vermeiden) und <b>Deadlock Detection</b> (Erkennen). Detection kennst du schon: Mit dem Ressourcengraph sucht man einen Kreis. Jetzt schauen wir uns die anderen zwei an.",
+      steps: [
+        { patch: { note: { title: "1. Prevention (Verhindern)", detail: "Die Regeln so ändern, dass eine der 4 Bedingungen nie gelten kann.", kind: "info" } },
+          say: "Der erste Weg ist <b>Prevention</b>. Die Idee: Wir ändern die Regeln, <b>bevor</b> das Programm läuft, so dass eine der vier Bedingungen gar nicht gelten kann. Dann muss beim Laufen niemand mehr aufpassen: Ein Deadlock ist einfach unmöglich." },
+        { patch: { oneway: true, code: "fix", note: { title: "Neue Regel: Einbahnstraße", detail: "Alle fahren in dieselbe Richtung: erst A, dann B.", kind: "good" } },
+          say: "Auf unserer Straße heißt das: Wir machen die Engstelle zur <b>Einbahnstraße</b>. Alle fahren in dieselbe Richtung, erst durch A, dann durch B. Im Code: Alle Threads sperren in derselben Reihenfolge, erst <code>lock(&amp;A)</code>, dann <code>lock(&amp;B)</code>. Rechts sind bei T2 die zwei <code>lock</code>-Zeilen getauscht. Schauen wir, ob es klappt." },
+        { motion: go("T1: lock(A)"), patch: { who: "T1", own: { A: "T1", B: null }, cars: { T1: "A1", T2: "Q1" }, hl: "t1a", rule: "l-ok", ask: "A", note: null },
+          say: "T1 ruft <code>lock(&amp;A)</code> auf. A ist frei, T1 fährt in Abschnitt A." },
+        { motion: go("T2: lock(A)"), patch: { who: "T2", waiting: ["T2"], hl: "t2a", rule: "l-wait", ask: "A" },
+          say: "T2 will jetzt auch zuerst A. A gehört T1, also wartet T2, und zwar <b>vor</b> der Engstelle. B nimmt T2 gar nicht erst." },
+        { motion: go("T1: lock(B)"), patch: { who: "T1", own: { A: "T1", B: "T1" }, cars: { T1: "B1", T2: "Q1" }, hl: "t1b", rule: "l-ok", ask: "B" },
+          say: "T1 ruft <code>lock(&amp;B)</code> auf. B ist frei, denn T2 hat es nicht genommen. T1 fährt weiter." },
+        { motion: go("T1: unlock"), patch: { who: "T1", own: { A: null, B: null }, cars: { T1: null, T2: "Q1" }, waiting: [], woke: "T2", hl: "t1d", rule: null, ask: "AB" },
+          say: "T1 ist durch und gibt beide frei: <code>unlock(&amp;B)</code> und <code>unlock(&amp;A)</code>. T2 wird geweckt." },
+        { motion: go("T2: lock(A), lock(B)"), patch: { who: "T2", own: { A: "T2", B: "T2" }, cars: { T1: null, T2: "B1" }, woke: null, hl: "t2b", rule: "l-ok", ask: "AB" },
+          say: "Jetzt bekommt T2 erst A, dann B, und fährt durch. Niemand wartet im Kreis, also gibt es keinen Deadlock." },
+        { patch: { who: null, hl: null, rule: null, note: { title: "Prevention: Deadlock unmöglich", detail: "Gleiche Reihenfolge, also kein Kreis. Circular Wait kann nie gelten.", kind: "good" } },
+          say: "Das ist Prevention: Wir haben die Regel geändert, und jetzt <b>wissen</b> wir, dass nie ein Kreis entstehen kann. Wer A nicht hat, nimmt sich auch B nicht. Circular Wait ist gebrochen, also gibt es keinen Deadlock, egal in welcher Reihenfolge die Threads ankommen." }
+      ]
+    },
+    {
+      title: "Der Bankier-Algorithmus",
+      scene: "bank",
+      initial: { av: [1, 1], rows: 1, chk: {}, done: [], cur: null, calc: null, cmp: {}, over: { need: {}, alloc: {} }, spot: null, badge: null, run: null },
+      intro: "Das Ziel bleibt dasselbe: kein Deadlock. Der zweite Weg heißt <b>Deadlock Avoidance</b> (Vermeiden). Hier ändern wir keine Regeln. Ein Deadlock <b>könnte</b> also passieren, aber das Betriebssystem prüft beim Laufen <b>vor jeder Zuteilung</b>, ob danach noch ein <b>sicherer Zustand</b> existiert, also eine Reihenfolge, in der alle Prozesse fertig werden. Nur dann teilt es zu. Eine Methode für diese Prüfung ist der <b>Bankier-Algorithmus</b>.",
+      steps: [
+        { patch: {}, say: "Der Unterschied zu Prevention: Prevention ändert <b>vorher</b> die Regeln, danach muss niemand mehr prüfen. Avoidance prüft <b>während</b> das Programm läuft, Anfrage für Anfrage. Dafür muss das System den <b>Restbedarf</b> jedes Prozesses im Voraus kennen, links in der Tabelle." },
+        { patch: { focus: "alloc" }, say: "Zuerst die Tabellen. Rechts oben: <b>Aktuelle Belegungen</b>. Das ist, was jeder Prozess <b>gerade schon hält</b>. Prozess 1 hält 1 A und 1 B, Prozess 2 hält 2 A und 1 B, Prozess 3 hält 0 A und 2 B." },
+        { patch: { focus: "need" }, say: "Links oben: <b>Aktueller Restbedarf</b>. Das ist, was jeder Prozess <b>noch zusätzlich</b> braucht, um fertig zu werden. Prozess 1 braucht also noch 2 A und 4 B. Erst wenn er die bekommt, wird er fertig und gibt danach <b>alles</b> zurück, was er hält." },
+        { patch: { focus: "avail" }, say: "Ganz rechts: <b>Verfügbar</b>. Das ist, was gerade <b>frei</b> ist und noch keinem Prozess gehört: 1 A und 1 B. Nur davon kann das Betriebssystem etwas verteilen." },
+        { patch: { focus: "iter" }, say: "Unten: die <b>Iterationen</b>. Hier tragen wir Runde für Runde ein, welcher Prozess fertig wird und wie viel danach verfügbar ist. Zeile 0 ist der Start mit (1,1)." },
+        { patch: { focus: ["alloc", "avail"], col: "A" }, say: "Wie viele A gibt es insgesamt? Gehalten werden 1 + 2 + 0 = 3, frei ist 1, zusammen also <b>4 Instanzen</b> von A. Eine Ressource kann also mehrmals da sein." },
+        { patch: { focus: ["alloc", "avail"], col: "B" }, say: "Genauso B: gehalten 1 + 1 + 2 = 4, frei 1, zusammen <b>5 Instanzen</b>. Darum zählen die Tabellen Stück für Stück. Jetzt prüfen wir, ob der Zustand sicher ist." },
+        ...BANK_STEPS
+      ]
+    },
+    {
+      title: "Merke",
+      scene: "summary",
+      initial: { k: 0 },
+      intro: "Drei Dinge zum Mitnehmen. Erstens: Ein Deadlock braucht <b>alle vier</b> Bedingungen gleichzeitig.",
+      steps: [
+        { patch: { k: 1 }, say: "Zweitens: Im Ressourcengraph zeigt ein <b>Kreis</b> die Circular-Wait-Bedingung. Prozess → Ressource heißt wartet, Ressource → Prozess heißt hält." },
+        { patch: { k: 2 }, say: "Drittens: Ziel ist, dass nie ein Deadlock passiert. Drei Wege: <b>Prevention</b> (Verhindern) ändert vorher die Regeln, zum Beispiel gleiche Lock-Reihenfolge. <b>Avoidance</b> (Vermeiden) prüft beim Laufen jede Anfrage, zum Beispiel mit dem Bankier. <b>Detection</b> (Erkennen) sucht einen Kreis im Ressourcengraph." }
+      ]
+    }
+  ];
+
+  const lesson = parts.map(part => {
+    let state = part.initial;
+    const frames = [{ say: part.intro, state }];
+    for (const step of part.steps) {
+      state = { ...state, ...step.patch };
+      frames.push({ ...step, state });
+    }
+    return { ...part, frames };
+  });
+
+  /* ---------- Zeichnen ---------- */
+  function draw(part, state, instant = false) {
+    if (instant) stage.classList.add("instant");
+    scenes.forEach(scene => reveal(scene, scene.dataset.scene === part.scene));
+    const scene = scenes.find(item => item.dataset.scene === part.scene);
+    if (part.scene === "road") renderRoad(state);
+    else if (part.scene === "graph") renderGraph(state);
+    else if (part.scene === "bank") renderBank(state);
+    else renderSteps(scene, state.k);
+    if (instant) {
+      void stage.offsetWidth;
+      stage.classList.remove("instant");
+    }
+  }
+
+  /* ---------- Engine ---------- */
+  let partIndex = 0;
+  let frameIndex = 0;
+  let playback = null;
+  const dots = lesson.map((part, index) => {
+    const dot = document.createElement("button");
+    dot.type = "button";
+    dot.className = "dot";
+    dot.textContent = index + 1;
+    dot.title = part.title;
+    dot.setAttribute("aria-label", "Teil " + (index + 1) + " · " + part.title);
+    dot.addEventListener("click", () => jump(index, 0));
+    $("dots").append(dot);
+    return dot;
+  });
+
+  function lastMotion() {
+    const { frames } = lesson[partIndex];
+    for (let index = frameIndex; index >= 0; index--) if (frames[index].motion) return index;
+    return -1;
+  }
+
+  function updateUI(textFrame) {
+    const part = lesson[partIndex];
+    const frame = part.frames[frameIndex];
+    const nextFrame = part.frames[frameIndex + 1];
+    const button = $("next");
+    $("title").textContent = part.title;
+    $("progress").textContent = `Teil ${partIndex + 1} / ${lesson.length} · Schritt ${frameIndex + 1} / ${part.frames.length}`;
+    $("caption").innerHTML = (textFrame || frame).say;
+    $("prev").disabled = partIndex === 0 && frameIndex === 0;
+    $("again").disabled = lastMotion() < 0;
+    button.disabled = !playback && !nextFrame && partIndex === lesson.length - 1;
+    button.classList.toggle("play", !playback && !!nextFrame?.motion);
+    button.textContent = playback ? "Animation läuft …" :
+      nextFrame?.motion ? nextFrame.motion.label + " →" :
+      !nextFrame && partIndex < lesson.length - 1 ? "Nächster Teil →" : "Weiter →";
+    dots.forEach((dot, index) => {
+      if (index === partIndex) dot.setAttribute("aria-current", "step");
+      else dot.removeAttribute("aria-current");
+    });
+  }
+
+  function stop() {
+    if (!playback) return;
+    playback.timers.forEach(clearTimeout);
+    playback.animations.forEach(animation => animation.cancel());
+    playback = null;
+    callHidden = false;
+  }
+
+  function settle(instant = false) {
+    stop();
+    const part = lesson[partIndex];
+    draw(part, part.frames[frameIndex].state, instant);
+    updateUI();
+  }
+
+  function later(ms, fn) { playback.timers.push(setTimeout(fn, ms)); }
+  function animate(node, frames, options) { playback.animations.push(node.animate(frames, options)); }
+
+  function drive(id, points, duration, delay) {
+    const lengths = [0];
+    for (let i = 1; i < points.length; i++) {
+      lengths.push(lengths[i - 1] + Math.hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y));
+    }
+    const total = lengths[lengths.length - 1] || 1;
+    const outer = points.map((p, i) => ({ transform: tr(p), opacity: p.o ?? 1, offset: lengths[i] / total }));
+    const inner = points.map((p, i) => ({ transform: rot(p), offset: lengths[i] / total }));
+    const options = { duration, delay, easing: "ease-in-out", fill: "both" };
+    cars[id].node.classList.remove("gone");
+    animate(cars[id].node, outer, options);
+    animate(cars[id].body, inner, options);
+  }
+
+  function pulse(node, color) {
+    animate(node, [{ boxShadow: `0 0 0 0 ${color}` }, { boxShadow: `0 0 0 10px ${color}`, offset: .35 }, { boxShadow: "0 0 0 0 transparent" }],
+      { duration: 800, easing: "ease-out" });
+  }
+
+  function shake(node) {
+    animate(node, [{ transform: "translateX(0)" }, { transform: "translateX(-5px)" }, { transform: "translateX(5px)" },
+      { transform: "translateX(-3px)" }, { transform: "translateX(0)" }], { duration: 420 });
+  }
+
+  function playRoad(before, after) {
+    // Zuerst Auto, Codezeile und Regel markieren, dann fahren.
+    renderRoad({ ...before, hl: after.hl, rule: after.rule, who: after.who, waiting: before.waiting, woke: null, note: null });
+    const boards = (after.ask || "").split("").map(id => $("board" + id));
+    const moved = Object.keys(cars).filter(id => before.cars[id] !== after.cars[id]);
+    let end = 1300;
+    if (moved.length) {
+      later(700, () => {
+        callHidden = true;
+        $("callfx").classList.remove("on");
+        renderBoards(after);
+        boards.forEach(board => pulse(board, after.own.A || after.own.B ? "rgba(255,212,0,.6)" : "rgba(47,107,26,.45)"));
+      });
+      for (const id of moved) {
+        const key = `${before.cars[id]}>${after.cars[id] || "out"}`;
+        if (PATHS[key]) drive(id, PATHS[key], 1600, 750);
+      }
+      end = 2600;
+    } else {
+      later(400, () => {
+        boards.forEach(board => isWait(after) ? shake(board) : pulse(board, "rgba(47,107,26,.45)"));
+        renderRoad(after);
+      });
+    }
+    later(end, settle);
+  }
+
+  /* ---------- Bankier: Schritt für Schritt ---------- */
+  function bpos(el) {
+    const s = $("bankfx").getBoundingClientRect();
+    const k = s.width / 1000 || 1;
+    const r = el.getBoundingClientRect();
+    return { x: (r.left - s.left) / k, y: (r.top - s.top) / k, w: r.width / k, h: r.height / k };
+  }
+  function barrow(from, to, cls, label) {
+    const dx = Math.max(50, Math.abs(to.x - from.x) * .45);
+    const d = `M${from.x},${from.y} C${from.x + dx},${from.y} ${to.x - dx},${to.y} ${to.x - 9},${to.y}`;
+    $("bankfx").insertAdjacentHTML("beforeend", `<path class="under" d="${d}"/><path class="line ${cls}" d="${d}"/>
+      <path class="head ${cls}" d="M${to.x},${to.y} l-12,-7 v14 z"/>${label ? `<text x="${(from.x + to.x) / 2}" y="${Math.min(from.y, to.y) - 8}" text-anchor="middle">${label}</text>` : ""}`);
+  }
+  function clearFx() { $("bankfx").innerHTML = ""; }
+  const PIDX = { P1: 1, P2: 2, P3: 3 };
+  function fly(text, sub, fromEl, toEl, at, dur) {
+    const chip = $("chip");
+    later(at, () => {
+      chip.innerHTML = text + (sub ? `<small>${sub}</small>` : "");
+      const a = bpos(fromEl), b = bpos(toEl);
+      const cw = chip.offsetWidth, ch = chip.offsetHeight;
+      const f = `translate(${a.x + a.w / 2 - cw / 2}px, ${a.y + a.h / 2 - ch / 2}px)`;
+      const t = `translate(${b.x + b.w / 2 - cw / 2}px, ${b.y + b.h / 2 - ch / 2}px)`;
+      animate(chip, [{ transform: f, opacity: 0 }, { transform: f, opacity: 1, offset: .15 }, { transform: t, opacity: 1, offset: .85 }, { transform: t, opacity: 0 }],
+        { duration: dur, easing: "ease-in-out", fill: "forwards" });
+    });
+  }
+  function countTo(from, to, at) {
+    const steps = Math.max(Math.abs(to[0] - from[0]), Math.abs(to[1] - from[1]));
+    const step = (a, b, i) => a + Math.sign(b - a) * Math.min(i, Math.abs(b - a));
+    for (let i = 1; i <= steps; i++) later(at + i * 550, () => {
+      $("avA").textContent = step(from[0], to[0], i);
+      $("avB").textContent = step(from[1], to[1], i);
+      pulse($("fAvail"), to[0] + to[1] >= from[0] + from[1] ? "rgba(47,138,26,.5)" : "rgba(194,65,12,.5)");
+    });
+    return at + steps * 550;
+  }
+  function setRow(tbl, idx, v) { const c = $(tbl).rows[idx].cells; c[1].textContent = v[0]; c[2].textContent = v[1]; c[1].classList.add("hc"); c[2].classList.add("hc"); }
+  function playBank(before, after) {
+    // Nur die Zahlen in "Verfügbar" zählen langsam hoch oder runter; alles andere steht schon da.
+    renderBank({ ...after, av: before.av });
+    const end = countTo(before.av, after.av, 500);
+    later(end + 700, settle);
+  }
+
+  function play(index, repeat = false) {
+    stop();
+    const part = lesson[partIndex];
+    const frame = part.frames[index];
+    const previous = part.frames[index - 1];
+    if (!repeat) frameIndex = index;
+    if (reduceMotion.matches) return settle(true);
+    playback = { timers: [], animations: [] };
+    draw(part, previous.state, true);
+    updateUI(previous);
+    if (part.scene === "bank") playBank(previous.state, frame.state);
+    else playRoad(previous.state, frame.state);
+  }
+
+  function jump(part, frame, instant = false) {
+    stop();
+    partIndex = part;
+    frameIndex = frame;
+    settle(instant);
+  }
+
+  function next() {
+    if (playback) return settle(true);
+    const part = lesson[partIndex];
+    const upcoming = part.frames[frameIndex + 1];
+    if (upcoming?.motion) play(frameIndex + 1);
+    else if (upcoming) jump(partIndex, frameIndex + 1);
+    else if (partIndex < lesson.length - 1) jump(partIndex + 1, 0);
+  }
+
+  function prev() {
+    if (frameIndex > 0) jump(partIndex, frameIndex - 1, true);
+    else if (partIndex > 0) jump(partIndex - 1, lesson[partIndex - 1].frames.length - 1, true);
+  }
+
+  function again() {
+    const index = lastMotion();
+    if (index >= 0) play(index, true);
+  }
+
+  function fit() {
+    const box = $("stagebox");
+    const width = box.clientWidth;
+    const scale = (window.__mScale && window.__mScale(width, 400)) || Math.min(1, width / 1000, Math.max(.25, (innerHeight - 226) / 400));
+    stage.style.left = (width - scale * 1000) / 2 + "px";
+    stage.style.transform = `scale(${scale})`;
+    box.style.height = scale * 400 + "px";
+  }
+
+  $("next").addEventListener("click", next);
+  $("prev").addEventListener("click", prev);
+  $("reset").addEventListener("click", () => jump(partIndex, 0, true));
+  $("again").addEventListener("click", again);
+  document.addEventListener("keydown", event => {
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    const key = event.key.toLowerCase();
+    if (key === "arrowright" || key === " " || key === "pagedown") {
+      event.preventDefault();
+      if (!event.repeat) next();
+    } else if (key === "arrowleft" || key === "pageup") {
+      event.preventDefault();
+      if (!event.repeat) prev();
+    } else if (key === "r") {
+      jump(partIndex, 0, true);
+    } else if (key === "w" && !event.repeat) {
+      again();
+    }
+  });
+  window.addEventListener("resize", fit);
+  // Teil und Schritt zählen ab null; Schritt 0 ist das Ausgangsbild des Teils.
+  window.__go = (teil, schritt = 0) => {
+    if (!Number.isInteger(teil) || !lesson[teil] || !Number.isInteger(schritt)) return;
+    jump(teil, Math.max(0, Math.min(schritt, lesson[teil].frames.length - 1)), true);
+  };
+  fit();
+  jump(0, 0, true);
+})();
+</script>
+<script src="../start/z.js" defer></script>
+</body>
+</html>

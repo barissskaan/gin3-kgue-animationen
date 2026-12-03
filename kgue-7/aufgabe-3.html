@@ -1,0 +1,978 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="../start/mobil.css">
+<script src="../start/mobil.js"></script>
+<title>KGÜ 7 · Aufgabe 3: Erzeuger und Verbraucher</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+:root {
+  color-scheme: light;
+  --bg: #fff; --fg: #16181d; --muted: #5d6370; --line: #c9ced8; --soft: #f1f2f5;
+  --yellow: #ffd400; --light-yellow: #fff1a8;
+  --t1: #2f5fb8; --t2: #7a4fd0; --t3: #1f7a6d;
+  --wait: #b45309; --orange: #f08a24;
+  --red: #a52a21; --red-light: #fff0ed; --green: #2f6b1a; --green-light: #edf6e5;
+  --sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--fg); font: 18px/1.4 var(--sans); }
+.wrap { max-width: 1064px; margin: 0 auto; padding: 10px 16px; }
+.top { height: 26px; display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
+  border-bottom: 1px solid var(--line); color: var(--muted); font-size: 13px; font-weight: 600;
+  letter-spacing: .065em; text-transform: uppercase; }
+.top strong { color: var(--fg); }
+.top span { white-space: nowrap; }
+.stagebox { position: relative; margin: 8px 0 0; overflow: hidden; }
+.stage { position: absolute; top: 0; left: 0; width: 1000px; height: 400px; transform-origin: top left; }
+.scene { position: absolute; inset: 0; opacity: 0; visibility: hidden; transition: opacity .3s, visibility 0s .3s; }
+.scene.on { opacity: 1; visibility: visible; transition-delay: 0s; }
+.reveal { opacity: 0; visibility: hidden; transition: opacity .45s, visibility 0s .45s; }
+.reveal.on { opacity: 1; visibility: visible; transition-delay: 0s; }
+.instant *, .instant { animation: none !important; transition: none !important; }
+svg { display: block; }
+svg.icon { width: 27px; height: 27px; fill: none; stroke: currentColor; stroke-width: 2.4;
+  stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.definitions { position: absolute; width: 0; height: 0; overflow: hidden; }
+h2, h3, p, pre, ol, ul { margin: 0; }
+code, .mono { font-family: var(--mono); font-variant-ligatures: none; }
+.panel { border: 2px solid var(--fg); border-radius: 12px; background: #fff; }
+.label { color: var(--muted); font-size: 12.5px; font-weight: 600; letter-spacing: .075em; text-transform: uppercase; }
+
+
+/* ---------- Spuren, Regal ---------- */
+.lanes { position: absolute; left: 0; top: 0; width: 505px; height: 300px; }
+.lt { position: absolute; left: 4px; font: 600 11.5px/1 var(--sans); letter-spacing: .07em; text-transform: uppercase; }
+.st { position: absolute; transform: translateX(-50%); text-align: center; font: 600 11.5px/1.2 var(--mono); color: var(--muted);
+  white-space: nowrap; transition: color .25s; }
+.st small { display: block; font-weight: 400; font-size: 10.5px; }
+.st.hot { color: var(--fg); }
+.marker { position: absolute; left: 0; top: 0; width: 40px; height: 28px; margin: -14px 0 0 -20px; border-radius: 8px;
+  display: grid; place-items: center; color: #fff; font: 600 15px/1 var(--mono); border: 2px solid #0d0f13;
+  transition: left .6s cubic-bezier(.4,.1,.3,1), top .6s, box-shadow .25s; }
+.marker.who { box-shadow: 0 0 0 3px var(--yellow), 0 0 0 4.5px #0d0f13, 0 0 14px rgba(255,212,0,.6); }
+.marker.who.w { box-shadow: 0 0 0 3px var(--orange), 0 0 0 4.5px #0d0f13, 0 0 14px rgba(240,138,36,.6); }
+.marker .badge { position: absolute; left: 50%; transform: translateX(-50%); padding: 1px 8px; border-radius: 6px;
+  font: 600 12.5px/18px var(--sans); white-space: nowrap; opacity: 0; transition: opacity .3s; }
+.marker.E .badge { top: 31px; }
+.marker.V .badge { top: -25px; }
+.marker .badge.on { opacity: 1; }
+.badge.wait { background: var(--wait); color: #fff; animation: blink 1.6s ease-in-out infinite; }
+.badge.woke { background: var(--green); color: #fff; }
+.badge.info { background: var(--fg); color: #fff; }
+.badge.stuck { background: var(--red); color: #fff; }
+@keyframes blink { 50% { box-shadow: 0 0 0 5px rgba(180,83,9,.25); } }
+.shelf { position: absolute; left: 175px; top: 120px; width: 222px; height: 76px; border: 2.5px solid var(--fg); border-radius: 8px;
+  background: #f6f1e7; }
+.slot { position: absolute; top: 10px; width: 60px; height: 52px; border: 1.5px dashed #b7aa90; border-radius: 6px; background: #fff; }
+.slot b { position: absolute; left: 0; right: 0; bottom: -1px; text-align: center; font: 400 10px/12px var(--mono); color: var(--muted); }
+.shelflbl { position: absolute; left: 10px; top: 128px; width: 155px; }
+.shelflbl strong { display: block; font-size: 17px; }
+.shelflbl span { display: block; font: 12.5px/1.3 var(--mono); color: var(--muted); }
+.ptr { position: absolute; transform: translateX(-50%); font: 700 11.5px/16px var(--mono); padding: 0 6px; border-radius: 4px;
+  transition: left .5s; white-space: nowrap; border: 1.5px solid currentColor; }
+.ptr::after { content: ""; position: absolute; left: 50%; width: 2px; background: currentColor; transform: translateX(-50%); }
+.ptr::before { content: ""; position: absolute; left: 50%; transform: translateX(-50%); border: 6px solid transparent; }
+.ptr.head { top: 92px; background: var(--green-light); color: var(--green); }
+.ptr.head::after { top: 100%; height: 14px; }
+.ptr.head::before { top: calc(100% + 13px); border-top-color: currentColor; border-bottom: 0; }
+.ptr.tail { top: 210px; background: #efe6f9; color: #6b3fb8; }
+.ptr.tail::after { bottom: 100%; height: 13px; }
+.ptr.tail::before { bottom: calc(100% + 12px); border-bottom-color: currentColor; border-top: 0; }
+.box { position: absolute; left: 0; top: 0; width: 40px; height: 32px; margin: -16px 0 0 -20px; border-radius: 5px;
+  background: #e2c48f; border: 2px solid #6b4f1d; display: grid; place-items: center; font: 600 14px/1 var(--mono); color: #3d2c0c;
+  transition: left .75s cubic-bezier(.45,.05,.3,1), top .75s cubic-bezier(.45,.05,.3,1), opacity .4s, transform .4s; z-index: 3; }
+.box.gone { opacity: 0; transform: scale(.4); }
+.box.bad { background: var(--red-light); border-color: var(--red); color: var(--red); border-style: dashed; }
+.box.lost { background: var(--red-light); border-color: var(--red); color: var(--red); transform: rotate(-14deg) scale(.9); opacity: .85; }
+.box.lost::after { content: "verloren"; position: absolute; top: -16px; left: 50%; transform: translateX(-50%) rotate(14deg); font: 700 10px var(--sans); color: var(--red); white-space: nowrap; }
+.racefx { position: absolute; left: 0; top: 0; width: 1000px; height: 400px; pointer-events: none; z-index: 2; opacity: 0; transition: opacity .3s; }
+.racefx.on { opacity: 1; }
+.racefx path { fill: none; stroke: var(--red); stroke-width: 3; stroke-dasharray: 7 5; stroke-linecap: round; animation: march 1s linear infinite; }
+@keyframes march { to { stroke-dashoffset: -12; } }
+.rp { position: absolute; top: 96px; width: 44px; height: 28px; margin-left: -22px; border-radius: 7px; border: 2px solid #0d0f13; color: #fff;
+  display: grid; place-items: center; font: 700 14px var(--sans); opacity: 0; transition: opacity .3s, transform .3s; z-index: 3; }
+.rp.on { opacity: 1; }
+.rp span { position: absolute; top: -21px; left: 50%; transform: translateX(-50%); white-space: nowrap; font: 700 11.5px var(--mono); color: var(--red);
+  background: #fff; border: 1.5px solid var(--red); border-radius: 5px; padding: 0 5px; }
+.rp span:empty { display: none; }
+#rp1 { left: 120px; background: #2f5fb8; } #rp2 { left: 450px; background: #1f7a6d; }
+.marker.dim, .marker.dim + * { opacity: .25; }
+.note { position: absolute; left: 12px; top: 304px; width: 488px; height: 86px; padding: 8px 14px;
+  border: 2px solid var(--red); border-radius: 10px; background: var(--red-light); color: var(--red); }
+.note.good { border-color: var(--green); background: var(--green-light); color: var(--green); }
+.note.info { border-color: var(--fg); background: var(--light-yellow); color: var(--fg); }
+.note strong { display: block; font-size: 19px; line-height: 1.2; }
+.note span { display: block; margin-top: 3px; font-size: 14px; line-height: 1.3; }
+.note code { font-size: 13px; }
+
+/* ---------- Variablen ---------- */
+.vars { position: absolute; left: 512px; top: 12px; width: 112px; display: grid; gap: 9px; }
+.var { border: 2px solid var(--fg); border-radius: 10px; padding: 5px 4px 6px; text-align: center; background: #fff; transition: opacity .4s; }
+.var .label { font: 600 10.5px/1.2 var(--mono); color: var(--muted); letter-spacing: 0; text-transform: none; }
+.var .v { margin-top: 3px; height: 38px; display: flex; align-items: center; justify-content: center; gap: 5px; font: 600 17px/1 var(--sans); }
+.var .v svg { width: 22px; height: 22px; }
+.var .sub { font-size: 12px; color: var(--muted); }
+.var.hide { opacity: 0; }
+.mutv { height: 50px !important; }
+.biglock { width: 40px !important; height: 44px !important; overflow: visible; }
+.biglock .shk { stroke: #4a5163; transform: translateY(-7px); transition: transform .45s cubic-bezier(.5,1.8,.5,1), stroke .3s; }
+.biglock .lbody { fill: #4a5163; transition: fill .3s; }
+.biglock .khole { fill: #fff; stroke: #fff; }
+#v-mut { transition: border-color .3s, background .3s, box-shadow .3s, opacity .4s; }
+#v-mut.locked { border-color: var(--red); border-width: 3px; background: var(--red-light); box-shadow: 0 0 0 4px rgba(194,65,12,.18); }
+#v-mut.locked .biglock .shk { transform: translateY(0); stroke: var(--red); }
+#v-mut.locked .biglock .lbody { fill: var(--red); }
+#v-mut.locked .sub { color: var(--red); font-weight: 700; }
+#v-mut.snap .biglock { animation: snap .55s ease-out; }
+@keyframes snap { 0% { transform: scale(1); } 35% { transform: scale(1.35) rotate(-8deg); } 70% { transform: scale(.95) rotate(4deg); } 100% { transform: scale(1); } }
+.board { position: relative; background: var(--fg); border-color: var(--fg); color: #fff; box-shadow: inset 0 0 0 2px #3a3f4b; }
+.board .label { color: #c9ced8; }
+.board .v { height: 56px; margin-top: 4px; border-radius: 6px; background: #20242c; font: 600 44px/1 var(--mono); color: var(--yellow); }
+.board.zero .v { color: #ff8a7a; }
+.board .sub { color: #c9ced8; margin-top: 4px; }
+.fly { position: absolute; right: -6px; top: 24px; padding: 0 7px; border-radius: 6px; font: 600 16px/24px var(--mono);
+  pointer-events: none; animation: fly 1s ease-out forwards; }
+.fly.up { background: var(--green); color: #fff; }
+.fly.down { background: var(--wait); color: #fff; }
+@keyframes fly { 0% { opacity: 0; transform: translateY(8px); } 20% { opacity: 1; } 100% { opacity: 0; transform: translateY(-26px); } }
+.pulse { animation: pulse .7s ease-out; }
+@keyframes pulse { 35% { box-shadow: 0 0 0 9px rgba(255,212,0,.55); } }
+
+/* ---------- Code ---------- */
+.codep { position: absolute; left: 634px; top: 12px; width: 358px; height: 376px; overflow: hidden; }
+.codep h3 { background: var(--soft); border-bottom: 1px solid var(--line); padding: 6px 12px; font-size: 13px; font-weight: 600; color: var(--muted);
+  border-radius: 10px 10px 0 0; display: flex; justify-content: space-between; }
+.codep ol { list-style: none; padding: 6px 6px; margin: 0; display: grid; gap: 1px; }
+.codep li { display: flex; align-items: center; height: 20px; padding: 0 6px 0 0; border-radius: 5px;
+  font: 12px/1 var(--mono); white-space: pre; transition: background .25s; }
+.codep li .dots { width: 24px; flex: none; display: flex; gap: 2px; justify-content: flex-end; padding-right: 4px; }
+.codep li .dots i { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid #0d0f13; }
+.codep li i.c { font-style: normal; color: var(--muted); }
+.codep li em { margin-left: auto; font: 400 12px var(--sans); color: var(--muted); }
+.codep li.sub { height: 18px; font: 600 11px/1 var(--sans); letter-spacing: .07em; text-transform: uppercase; padding-left: 24px; padding-top: 3px; }
+.codep li.active { background: var(--light-yellow); font-weight: 600; }
+.codep li.active.w { background: #fde3c8; color: #7c2d12; }
+.codep li.neu { box-shadow: inset 3px 0 0 var(--green); }
+.codep li.neu:not(.active) { background: var(--green-light); }
+.codep li.bad { box-shadow: inset 3px 0 0 var(--red); }
+.codep li.bad:not(.active) { background: var(--red-light); }
+.codep li em.swp { color: var(--red); font-weight: 700; font-size: 11.5px; }
+.codep li.swapdn { animation: swapdn 2.2s ease-in-out both; position: relative; z-index: 2; }
+.codep li.swapup { animation: swapup 2.2s ease-in-out both; position: relative; z-index: 1; }
+@keyframes swapdn { 0%, 30% { transform: translate(0, 22px); } 55% { transform: translate(26px, 11px); box-shadow: 0 4px 12px rgba(194,65,12,.35); } 85%, 100% { transform: translate(0, 0); } }
+@keyframes swapup { 0%, 30% { transform: translate(0, -22px); } 55% { transform: translate(-10px, -11px); } 85%, 100% { transform: translate(0, 0); } }
+.codep li.blank { height: 8px; }
+/* ---------- Merke ---------- */
+.summary { display: grid; gap: 12px; padding: 14px 20px; }
+.rule { height: 116px; display: grid; grid-template-columns: 48px 1fr; align-items: center; gap: 16px; padding: 10px 20px; }
+.rule .icon { width: 40px; height: 40px; }
+.rule h2 { font-size: 22px; }
+.rule p { font-size: 17.5px; line-height: 1.35; }
+.rule p code { font-size: 16px; }
+.rule.first { background: var(--light-yellow); }
+
+/* ---------- Text und Steuerung ---------- */
+.cap { margin-top: 8px; min-height: 116px; }
+.cap h1 { margin: 0 0 3px; font-size: 23px; line-height: 1.2; font-weight: 600; }
+.cap p { font-size: 20px; line-height: 1.36; }
+.cap code { background: var(--soft); border-radius: 4px; padding: 0 4px; font-size: .88em; }
+.controls { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+button { font: 600 16px/1.3 var(--sans); cursor: pointer; border: 1.5px solid var(--fg); border-radius: 8px;
+  background: #fff; color: var(--fg); padding: 6px 13px; }
+button:hover:not(:disabled) { box-shadow: inset 0 0 0 1px currentColor; }
+button:disabled { opacity: .35; cursor: default; }
+button:focus-visible { outline: 3px solid var(--t1); outline-offset: 2px; }
+.dotsnav { display: flex; flex-wrap: wrap; gap: 5px; }
+.dot { width: 30px; height: 30px; padding: 0; border-radius: 50%; border-color: var(--line); font: 600 14px var(--mono); }
+.dot[aria-current="step"] { background: var(--fg); color: #fff; border-color: var(--fg); }
+#next { min-width: 210px; background: var(--fg); color: #fff; margin-left: auto; }
+#next.play { background: var(--yellow); color: var(--fg); }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+}
+</style>
+</head>
+<body>
+<svg class="definitions" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <defs>
+    <symbol id="i-closed" viewBox="0 0 32 32"><rect x="6" y="14" width="20" height="14" rx="3"/><path d="M10 14V9a6 6 0 0 1 12 0v5m-6 5v4"/></symbol>
+    <symbol id="i-open" viewBox="0 0 32 32"><rect x="6" y="14" width="20" height="14" rx="3"/><path d="M10 14V9a6 6 0 0 1 12 0m-6 10v4"/></symbol>
+    <symbol id="i-file" viewBox="0 0 32 32"><path d="M8 4h11l6 6v18H8z"/><path d="M19 4v6h6M12 17h9M12 22h9"/></symbol>
+    <symbol id="i-count" viewBox="0 0 32 32"><rect x="4" y="8" width="24" height="16" rx="3"/><path d="M10 13v6m6-6v6m6-6v6"/></symbol>
+    <symbol id="i-order" viewBox="0 0 32 32"><path d="M6 8h14M6 16h14M6 24h14"/><path d="M25 6v20m-3-3 3 3 3-3"/></symbol>
+  </defs>
+</svg>
+
+<main class="wrap">
+  <header class="top">
+    <span><strong>KGÜ 7</strong> · Aufgabe 3: Erzeuger und Verbraucher</span>
+    <span id="progress"></span>
+  </header>
+
+  <div class="stagebox" id="stagebox">
+    <div class="stage" id="stage">
+
+      <section class="scene" data-scene="shop" aria-label="Erzeuger, Regal und Verbraucher">
+        <svg class="lanes" viewBox="0 0 505 300" aria-hidden="true">
+          <g stroke="#c9ced8" stroke-width="2"><path d="M18 70H496M18 246H496"/></g>
+          <g id="ticks" stroke="#8a909c" stroke-width="2"></g>
+        </svg>
+        <div class="lt" style="top:40px;color:var(--t1)">Erzeuger</div>
+        <div class="lt" style="top:224px;color:var(--t2)">Verbraucher</div>
+        <div id="stations"></div>
+        <div class="shelflbl"><strong>Puffer</strong><span>buf_size() = 3</span><span>(im Code: 678)</span></div>
+        <div class="shelf" id="shelf">
+          <div class="slot" style="left:8px"><b>0</b></div>
+          <div class="slot" style="left:78px"><b>1</b></div>
+          <div class="slot" style="left:148px"><b>2</b></div>
+        </div>
+        <div class="ptr head" id="ptr-head">head: hier ablegen</div>
+        <div class="ptr tail" id="ptr-tail">tail: hier entnehmen</div>
+        <svg class="racefx" id="racefx" viewBox="0 0 1000 400" aria-hidden="true">
+          <path id="rarr1" d="M196 108 C 230 108, 268 108, 280 128"/><path id="rarr2" d="M372 108 C 338 108, 300 108, 290 128"/>
+        </svg>
+        <div class="rp" id="rp1"><b>E1</b><span id="rp1t"></span></div>
+        <div class="rp" id="rp2"><b>E2</b><span id="rp2t"></span></div>
+        <div id="boxes"></div>
+        <div id="markers"></div>
+        <div class="note reveal" id="note"><strong></strong><span></span></div>
+
+        <div class="vars">
+          <div class="var" id="v-mut"><p class="label">buffer_access</p><div class="v mutv">
+            <svg class="biglock" viewBox="0 0 40 44" aria-hidden="true"><path class="shk" d="M11 21V13a9 9 0 0 1 18 0v8" fill="none" stroke-width="4.5" stroke-linecap="round"/>
+              <rect class="lbody" x="5" y="20" width="30" height="22" rx="4"/><circle class="khole" cx="20" cy="30" r="3"/><path class="khole" d="M20 31v5" stroke-width="2.6" stroke-linecap="round"/></svg>
+            <span id="mut-v"></span></div><p class="sub" id="mut-sub">Mutex</p></div>
+          <div class="var board" id="v-empty"><p class="label">empty_bufferslots</p><div class="v" id="empty-v">3</div><p class="sub">freie Fächer</p></div>
+          <div class="var board" id="v-full"><p class="label">full_bufferslots</p><div class="v" id="full-v">0</div><p class="sub">belegte Fächer</p></div>
+        </div>
+
+        <div class="panel codep"><h3><span id="code-title">main.c</span><span id="code-tag"></span></h3><ol id="code"></ol></div>
+      </section>
+
+      <section class="scene summary" data-scene="summary" aria-label="Merke">
+        <div class="panel rule first"><svg class="icon" aria-hidden="true"><use href="#i-file"/></svg>
+          <div><h2>Gegeben: das Regal, ohne jeden Schutz</h2><p><code>buf_put_into</code> und <code>buf_take_out</code> legen ab und nehmen heraus. Sie passen aber nicht auf: Das machen wir in <code>main.c</code>.</p></div></div>
+        <div class="panel rule reveal" data-from="1"><svg class="icon" aria-hidden="true"><use href="#i-count"/></svg>
+          <div><h2>Ein Mutex und zwei Zähler</h2><p><code>buffer_access</code>: nur einer am Regal. <code>empty_bufferslots</code> (Start <code>buf_size()</code>): Erzeuger wartet bei 0. <code>full_bufferslots</code> (Start 0): Verbraucher wartet bei 0.</p></div></div>
+        <div class="panel rule reveal" data-from="2"><svg class="icon" aria-hidden="true"><use href="#i-order"/></svg>
+          <div><h2>Reihenfolge: erst sem_wait, dann lock</h2><p>Erst auf einen Platz warten, dann abschließen. Nach dem Aufschließen mit <code>sem_post</code> der anderen Seite Bescheid geben. Umgekehrt droht ein Deadlock.</p></div></div>
+      </section>
+    </div>
+  </div>
+
+  <div class="cap" aria-live="polite" aria-atomic="true">
+    <h1 id="title"></h1>
+    <p id="caption"></p>
+  </div>
+  <nav class="controls ctl" aria-label="Steuerung">
+    <button id="prev" type="button" title="Zurück (linke Pfeiltaste)" aria-label="Zurück">←</button>
+    <div class="dotsnav" id="dots" role="group" aria-label="Teile"></div>
+    <button id="reset" type="button" title="Teil neu (R)" aria-label="Teil neu">↺</button>
+    <button id="again" type="button" title="Letzte Animation wiederholen (W)">Nochmal</button>
+    <button id="pause" type="button" title="Animation anhalten / fortsetzen (P)" aria-pressed="false">Pause</button>
+    <button id="next" type="button" title="Weiter (rechte Pfeiltaste oder Leertaste)">Weiter →</button>
+  </nav>
+</main>
+
+<script>
+/* Pause: hält Timer und alle laufenden Animationen an (Taste P). Jede andere Bedienung setzt zuerst fort. */
+(() => {
+  const nativeSet = window.setTimeout.bind(window);
+  const nativeClear = window.clearTimeout.bind(window);
+  const timers = new Map();
+  let nextId = 1, paused = false, frozen = [];
+  window.setTimeout = (fn, ms = 0, ...args) => {
+    const id = nextId++;
+    const t = { run: () => { timers.delete(id); fn(...args); }, left: Math.max(0, ms), due: 0, h: null };
+    timers.set(id, t);
+    if (!paused) { t.due = performance.now() + t.left; t.h = nativeSet(t.run, t.left); }
+    return id;
+  };
+  window.clearTimeout = id => {
+    const t = timers.get(id);
+    if (t) { nativeClear(t.h); timers.delete(id); } else nativeClear(id);
+  };
+  function button() { return document.getElementById("pause"); }
+  function show() {
+    const b = button(); if (!b) return;
+    b.textContent = paused ? "Fortsetzen" : "Pause";
+    b.classList.toggle("paused", paused);
+    b.setAttribute("aria-pressed", String(paused));
+  }
+  function pause() {
+    if (paused) return;
+    paused = true;
+    const now = performance.now();
+    for (const t of timers.values()) { nativeClear(t.h); t.left = Math.max(0, t.due - now); }
+    frozen = document.getAnimations().filter(a => a.playState === "running");
+    frozen.forEach(a => a.pause());
+    show();
+  }
+  function resume() {
+    if (!paused) return;
+    paused = false;
+    frozen.forEach(a => { try { a.play(); } catch (e) {} });
+    frozen = [];
+    const now = performance.now();
+    for (const t of timers.values()) { t.due = now + t.left; t.h = nativeSet(t.run, t.left); }
+    show();
+  }
+  const toggle = () => (paused ? resume() : pause());
+  document.addEventListener("keydown", e => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key.toLowerCase() === "p") { if (!e.repeat) toggle(); e.preventDefault(); e.stopImmediatePropagation(); return; }
+    resume();
+  }, true);
+  document.addEventListener("click", e => {
+    const b = button();
+    if (b && b.contains(e.target)) { toggle(); return; }
+    if (e.target.closest("button")) resume();
+  }, true);
+  document.addEventListener("DOMContentLoaded", show);
+})();
+</script>
+<style>
+#pause.paused { background: var(--yellow, #ffd400); border-color: var(--fg, #111); }
+</style>
+<script>
+(() => {
+  "use strict";
+
+  const $ = id => document.getElementById(id);
+  const stage = $("stage");
+  const scenes = [...stage.querySelectorAll("[data-scene]")];
+  const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
+
+  /* ---------- Spuren ---------- */
+  const COLORS = { E: "#2f5fb8", V: "#7a4fd0" };
+  const LANEY = { E: 70, V: 246 };
+  const SX = [110, 182, 254, 326, 398, 470];
+  const NAMES = {
+    prod: ["produce", ""], pw: ["sem_wait", "empty"], pl: ["lock", ""], put: ["put_into", ""], pu: ["unlock", ""], pp: ["sem_post", "full"],
+    cw: ["sem_wait", "full"], cl: ["lock", ""], take: ["take_out", ""], cu: ["unlock", ""], cp: ["sem_post", "empty"], cons: ["consume", ""]
+  };
+  const ORDER = {
+    E: ["prod", "pw", "pl", "put", "pu", "pp"],
+    Etrap: ["prod", "pl", "pw", "put", "pu", "pp"],
+    V: ["cw", "cl", "take", "cu", "cp", "cons"]
+  };
+  const SLOTX = [215, 285, 355];
+  const SLOTY = 157;
+
+  function stX(id, pos, trap) {
+    if (pos === "start") return 40;
+    const order = id === "E" ? (trap ? ORDER.Etrap : ORDER.E) : ORDER.V;
+    return SX[order.indexOf(pos)];
+  }
+
+  let stationsFor = null;
+  function drawStations(trap) {
+    if (stationsFor === trap) return;
+    stationsFor = trap;
+    const lab = (k, x, top) => `<div class="st" data-st="${k}" style="left:${x}px;top:${top}px">${NAMES[k][0]}<small>${NAMES[k][1] || "&nbsp;"}</small></div>`;
+    const eo = trap ? ORDER.Etrap : ORDER.E;
+    $("stations").innerHTML = eo.map((k, i) => lab(k, SX[i], 24)).join("") + ORDER.V.map((k, i) => lab(k, SX[i], 262)).join("");
+    $("ticks").innerHTML = SX.map(x => `<path d="M${x} 62v16M${x} 238v16"/>`).join("");
+  }
+
+  const markers = {};
+  for (const id of ["E", "V"]) {
+    const node = document.createElement("div");
+    node.className = "marker " + id;
+    node.style.background = COLORS[id];
+    node.innerHTML = `${id}<span class="badge"></span>`;
+    $("markers").append(node);
+    markers[id] = { node, badge: node.querySelector(".badge") };
+  }
+  const boxes = {};
+  function boxNode(v) {
+    if (!boxes[v]) {
+      const node = document.createElement("div");
+      node.className = "box gone" + (v === "?" ? " bad" : "");
+      node.textContent = v;
+      $("boxes").append(node);
+      boxes[v] = node;
+    }
+    return boxes[v];
+  }
+
+  /* ---------- Code-Ansichten ---------- */
+  const A = "&amp;";
+  const VIEWS = {
+    files: { title: "Dateien", tag: "Code/Aufgabe-3", lines: [
+      { t: "buffer.h", h: "gegeben" }, { t: "buffer.c", h: "gegeben" }, { t: "Makefile", h: "gegeben" },
+      { blank: true }, { k: "mainc", t: "main.c", h: "fast leer: das schreibst du" }] },
+    given: { title: "buffer.h", tag: "gegeben", lines: [
+      { t: "typedef int* Elem_t;" }, { blank: true },
+      { k: "size", t: "int    buf_size(void);" },
+      { k: "prod", t: "Elem_t buf_produce_elem(void);" },
+      { k: "put", t: "void   buf_put_into(Elem_t elem);" },
+      { k: "take", t: "Elem_t buf_take_out(void);" },
+      { k: "cons", t: "void   buf_consume_elem(Elem_t elem);" }] },
+    empty: { title: "main.c", tag: "noch leer", lines: [
+      { t: "<i class=\"c\">// hier fehlt noch alles</i>" }] },
+    glob: { title: "main.c", tag: "oben", lines: [
+      { t: "#include &lt;pthread.h&gt;" }, { t: "#include &lt;semaphore.h&gt;" }, { t: "#include \"buffer.h\"" }, { blank: true },
+      { k: "gm", t: "pthread_mutex_t buffer_access;" },
+      { k: "ge", t: "sem_t empty_bufferslots;" },
+      { k: "gf", t: "sem_t full_bufferslots;" }] },
+    main: { title: "main.c", tag: "main()", lines: [
+      { t: "int main(void) {" },
+      { t: "  pthread_t p, c;" },
+      { k: "m2", t: `  pthread_mutex_init(${A}buffer_access, NULL);` },
+      { k: "m3", t: `  sem_init(${A}empty_bufferslots, 0,` },
+      { k: "m3", t: "           buf_size());" },
+      { k: "m4", t: `  sem_init(${A}full_bufferslots, 0, 0);` },
+      { k: "m5", t: `  pthread_create(${A}p, NULL, producer, NULL);` },
+      { k: "m5", t: `  pthread_create(${A}c, NULL, consumer, NULL);` },
+      { k: "m6", t: "  pthread_join(p, NULL);" },
+      { k: "m6", t: "  pthread_join(c, NULL);" },
+      { k: "m7", t: `  pthread_mutex_destroy(${A}buffer_access);` },
+      { k: "m7", t: `  sem_destroy(${A}empty_bufferslots);` },
+      { k: "m7", t: `  sem_destroy(${A}full_bufferslots);` },
+      { t: "  return 0;" },
+      { t: "}" }] },
+    prodv: { title: "main.c", tag: "producer()", lines: [
+      { t: "void *producer(void *arg) {" },
+      { t: "  while (1) {" },
+      { k: "prod", t: "    Elem_t elem = buf_produce_elem();" },
+      { k: "pw", t: `    sem_wait(${A}empty_bufferslots);` },
+      { k: "pl", t: `    pthread_mutex_lock(${A}buffer_access);` },
+      { k: "put", t: "    buf_put_into(elem);" },
+      { k: "pu", t: `    pthread_mutex_unlock(${A}buffer_access);` },
+      { k: "pp", t: `    sem_post(${A}full_bufferslots);` },
+      { t: "  }" }, { t: "  return NULL;" }, { t: "}" }] },
+    consv: { title: "main.c", tag: "consumer()", lines: [
+      { t: "void *consumer(void *arg) {" },
+      { t: "  while (1) {" },
+      { k: "cw", t: `    sem_wait(${A}full_bufferslots);` },
+      { k: "cl", t: `    pthread_mutex_lock(${A}buffer_access);` },
+      { k: "take", t: "    Elem_t elem = buf_take_out();" },
+      { k: "cu", t: `    pthread_mutex_unlock(${A}buffer_access);` },
+      { k: "cp", t: `    sem_post(${A}empty_bufferslots);` },
+      { k: "cons", t: "    buf_consume_elem(elem);" },
+      { t: "  }" }, { t: "  return NULL;" }, { t: "}" }] }
+  };
+  const loopLines = trap => [
+    { sub: "producer() · Schleife", c: "var(--t1)" },
+    { k: "prod", t: "elem = buf_produce_elem();" },
+    ...(trap
+      ? [{ k: "pl", t: `pthread_mutex_lock(${A}buffer_access);`, bad: true }, { k: "pw", t: `sem_wait(${A}empty_bufferslots);`, bad: true }]
+      : [{ k: "pw", t: `sem_wait(${A}empty_bufferslots);` }, { k: "pl", t: `pthread_mutex_lock(${A}buffer_access);` }]),
+    { k: "put", t: "buf_put_into(elem);" },
+    { k: "pu", t: `pthread_mutex_unlock(${A}buffer_access);` },
+    { k: "pp", t: `sem_post(${A}full_bufferslots);` },
+    { sub: "consumer() · Schleife", c: "var(--t2)" },
+    { k: "cw", t: `sem_wait(${A}full_bufferslots);` },
+    { k: "cl", t: `pthread_mutex_lock(${A}buffer_access);` },
+    { k: "take", t: "elem = buf_take_out();" },
+    { k: "cu", t: `pthread_mutex_unlock(${A}buffer_access);` },
+    { k: "cp", t: `sem_post(${A}empty_bufferslots);` },
+    { k: "cons", t: "buf_consume_elem(elem);" }];
+  VIEWS.run = { title: "main.c", tag: "beide Schleifen", lines: loopLines(false) };
+  VIEWS.trap = { title: "main.c", tag: "falsche Reihenfolge", lines: loopLines(true) };
+
+  /* ---------- Zeichnen ---------- */
+  function reveal(node, visible) {
+    node.classList.toggle("on", visible);
+    node.setAttribute("aria-hidden", String(!visible));
+  }
+  function bump(node) { node.classList.remove("pulse"); void node.offsetWidth; node.classList.add("pulse"); }
+  function fly(node, diff) {
+    const el = document.createElement("span");
+    el.className = "fly " + (diff > 0 ? "up" : "down");
+    el.textContent = (diff > 0 ? "+" : "−") + Math.abs(diff);
+    node.append(el);
+    setTimeout(() => el.remove(), 1100);
+  }
+
+  let shown = null;
+  function renderShop(state, animate) {
+    const trap = state.code === "trap";
+    drawStations(trap);
+    const tone = state.tone === "w";
+    for (const id of ["E", "V"]) {
+      const th = state.th[id];
+      const m = markers[id];
+      m.node.style.left = stX(id, th.p, trap) + "px";
+      m.node.style.top = LANEY[id] + "px";
+      m.node.classList.toggle("who", state.who === id);
+      m.node.classList.toggle("w", state.who === id && tone);
+      m.badge.className = "badge" + (th.b ? " on " + th.b.k : "");
+      m.badge.textContent = th.b ? th.b.t : "";
+    }
+    const hot = state.who ? state.th[state.who].p : null;
+    document.querySelectorAll(".st").forEach(st => st.classList.toggle("hot", st.dataset.st === hot));
+    // Regal und Kisten
+    const seen = new Set();
+    const place = (v, x, y) => { const n = boxNode(v); n.classList.remove("gone"); n.style.left = x + "px"; n.style.top = y + "px"; seen.add(String(v)); };
+    state.slots.forEach((v, i) => { if (v !== null) place(v, SLOTX[i], SLOTY); });
+    if (state.eh !== null) place(state.eh, stX("E", state.th.E.p, trap) + 44, LANEY.E);
+    if (state.vh !== null) place(state.vh, stX("V", state.th.V.p, trap) + 44, LANEY.V);
+    // Zwei Erzeuger gleichzeitig (nur in Teil 2)
+    const rc = state.race || 0;
+    $("racefx").classList.toggle("on", rc >= 1 && rc <= 3);
+    $("rarr1").style.display = rc >= 1 && rc <= 2 ? "" : "none";
+    $("rarr2").style.display = rc >= 1 && rc <= 3 ? "" : "none";
+    $("rp1").classList.toggle("on", rc >= 1); $("rp2").classList.toggle("on", rc >= 1);
+    $("rp1t").textContent = rc === 1 ? "liest head = 1" : rc === 2 ? "schreibt Fach 1" : "";
+    $("rp2t").textContent = rc === 1 ? "liest head = 1" : rc === 3 ? "schreibt auch Fach 1" : "";
+    if (rc === 1) { place(2, 176, 110); place(3, 392, 110); }
+    if (rc === 2) { place(3, 392, 110); }
+    if (rc >= 3) { place(2, 318, 140); }
+    if (boxes[2]) boxes[2].classList.toggle("lost", rc >= 3);
+    for (const id of ["E", "V"]) markers[id].node.style.opacity = rc >= 1 ? .25 : "";
+    for (const [v, n] of Object.entries(boxes)) if (!seen.has(v)) n.classList.add("gone");
+    $("ptr-head").style.left = SLOTX[state.head] + "px";
+    $("ptr-tail").style.left = SLOTX[state.tail] + "px";
+    // Variablen
+    $("v-mut").classList.toggle("hide", state.vars < 1);
+    $("v-empty").classList.toggle("hide", state.vars < 2);
+    $("v-full").classList.toggle("hide", state.vars < 3);
+    $("mut-v").innerHTML = !state.init ? "<span>–</span>" : state.mut
+      ? `<span style="color:#fff;background:${COLORS[state.mut]};border-radius:5px;padding:2px 8px;font-size:19px">${state.mut}</span>`
+      : `<span>frei</span>`;
+    $("v-mut").classList.toggle("locked", !!(state.init && state.mut));
+    $("mut-sub").textContent = state.init && state.mut ? "gesperrt" : "Mutex";
+    $("empty-v").textContent = state.init ? state.empty : "–";
+    $("full-v").textContent = state.init ? state.full : "–";
+    $("v-empty").classList.toggle("zero", state.init && state.empty === 0);
+    $("v-full").classList.toggle("zero", state.init && state.full === 0);
+    if (animate && shown && shown.init && state.init) {
+      if (shown.empty !== state.empty) { bump($("v-empty")); fly($("v-empty"), state.empty - shown.empty); }
+      if (shown.full !== state.full) { bump($("v-full")); fly($("v-full"), state.full - shown.full); }
+      if (shown.mut !== state.mut) {
+        bump($("v-mut"));
+        const m = $("v-mut"); m.classList.remove("snap"); void m.offsetWidth; m.classList.add("snap");
+      }
+    }
+    // Code
+    const view = VIEWS[state.code];
+    $("code-title").textContent = view.title;
+    $("code-tag").textContent = view.tag;
+    const lines = view.lines.slice(0, state.upto ?? view.lines.length);
+    const at = {};
+    for (const id of ["E", "V"]) { const p = state.th[id].p; if (p !== "start") (at[p] = at[p] || []).push(id); }
+    const hl = [].concat(state.hl ?? (hot ? [hot] : []));
+    $("code").innerHTML = lines.map((line, i) => {
+      if (line.blank) return `<li class="blank"></li>`;
+      if (line.sub) return `<li class="sub" style="color:${line.c}">${line.sub}</li>`;
+      const badIdx = lines.filter(l => l.bad).indexOf(line);
+      const swap = line.bad && state.swapAnim ? (badIdx === 0 ? " swapdn" : " swapup") : "";
+      const mark = line.bad ? `<em class="swp">${badIdx === 0 ? "↑ getauscht" : "↓ getauscht"}</em>` : "";
+      const cls = [line.bad ? "bad" + swap : "", state.neu !== undefined && i >= state.neu ? "neu" : "",
+        line.k && hl.includes(line.k) ? "active" + (tone ? " w" : "") : ""].join(" ");
+      const dots = line.k && at[line.k] && !(line.k === lines[i - 1]?.k) ? at[line.k].map(id => `<i style="background:${COLORS[id]}"></i>`).join("") : "";
+      return `<li class="${cls}"><span class="dots">${dots}</span>${line.t}${line.h ? `<em>${line.h}</em>` : mark}</li>`;
+    }).join("");
+    // Hinweis
+    const note = $("note");
+    reveal(note, !!state.note);
+    if (state.note) {
+      note.className = "note reveal on " + (state.note.kind || "");
+      note.querySelector("strong").textContent = state.note.title;
+      note.querySelector("span").innerHTML = state.note.detail;
+    }
+    shown = state;
+  }
+
+  function renderSteps(scene, k) {
+    scene.querySelectorAll("[data-from]").forEach(node => reveal(node, k >= +node.dataset.from));
+  }
+
+  /* ---------- Abläufe ---------- */
+  const at = (p, b) => ({ p, b: b || null });
+  const WAIT = { k: "wait", t: "wartet" };
+  const WAITM = { k: "wait", t: "wartet auf den Mutex" };
+  const WOKE = { k: "woke", t: "geweckt" };
+  const STUCK = { k: "stuck", t: "hängt" };
+  const info = t => ({ k: "info", t });
+  const red = t => ({ k: "stuck", t });
+
+  // Ein Schritt eines Threads, berechnet aus dem aktuellen Zustand.
+  function act(s, name) {
+    const th = (id, p, b) => ({ [id]: at(p, b) });
+    switch (name) {
+      case "E.prod": return { who: "E", tone: null, eh: s.next, next: s.next + 1, th: th("E", "prod") };
+      case "E.pw": return s.empty > 0 ? { who: "E", tone: null, empty: s.empty - 1, th: th("E", "pw") }
+        : { who: "E", tone: "w", th: th("E", "pw", WAIT) };
+      case "E.pl": return s.mut && s.mut !== "E" ? { who: "E", tone: "w", th: th("E", "pl", WAITM) }
+        : { who: "E", tone: null, mut: "E", th: th("E", "pl") };
+      case "E.put": {
+        const slots = [...s.slots]; slots[s.head] = s.eh;
+        return { who: "E", tone: null, slots, head: (s.head + 1) % 3, eh: null, th: th("E", "put") };
+      }
+      case "E.pu": return { who: "E", tone: null, mut: null, th: th("E", "pu") };
+      case "E.pp": {
+        const p = { who: "E", tone: null, full: s.full + 1, th: th("E", "pp") };
+        if (s.th.V.b === WAIT) p.th.V = at(s.th.V.p, WOKE);
+        return p;
+      }
+      case "V.cw": return s.full > 0 ? { who: "V", tone: null, full: s.full - 1, th: th("V", "cw") }
+        : { who: "V", tone: "w", th: th("V", "cw", WAIT) };
+      case "V.cl": return s.mut && s.mut !== "V" ? { who: "V", tone: "w", th: th("V", "cl", WAITM) }
+        : { who: "V", tone: null, mut: "V", th: th("V", "cl") };
+      case "V.take": {
+        const slots = [...s.slots]; const v = slots[s.tail]; slots[s.tail] = null;
+        return { who: "V", tone: null, slots, tail: (s.tail + 1) % 3, vh: v, th: th("V", "take") };
+      }
+      case "V.cu": return { who: "V", tone: null, mut: null, th: th("V", "cu") };
+      case "V.cp": {
+        const p = { who: "V", tone: null, empty: s.empty + 1, th: th("V", "cp") };
+        if (s.th.E.b === WAIT) p.th.E = at(s.th.E.p, WOKE);
+        return p;
+      }
+      case "V.cons": return { who: "V", tone: null, vh: null, th: th("V", "cons") };
+      case "E.home": return { th: th("E", "start") };
+      case "V.home": return { th: th("V", "start") };
+    }
+    throw new Error(name);
+  }
+  const merge = (s, p) => ({ ...s, ...p, th: p.th ? { ...s.th, ...p.th } : s.th });
+  // script(["E.prod", {upto: 3}, ...]): Namen werden zu Schritten, Objekte werden angehängt.
+  const script = items => s => {
+    const out = [];
+    let cur = s;
+    for (const item of items) {
+      if (typeof item === "string") { const p = act(cur, item); cur = merge(cur, p); out.push(p); }
+      else { cur = merge(cur, item); out[out.length - 1] = { ...out[out.length - 1], ...item, th: { ...(out[out.length - 1].th || {}), ...(item.th || {}) } }; }
+    }
+    return out;
+  };
+  const E_ALL = ["E.prod", "E.pw", "E.pl", "E.put", "E.pu", "E.pp"];
+  const V_ALL = ["V.cw", "V.cl", "V.take", "V.cu", "V.cp", "V.cons"];
+
+  const home = { E: at("start"), V: at("start") };
+  const base = { scene: "shop", code: "files", upto: undefined, neu: undefined, hl: undefined, th: home, who: null, tone: null,
+    vars: 0, init: false, mut: null, empty: 3, full: 0, slots: [null, null, null], head: 0, tail: 0, eh: null, vh: null, next: 1, note: null };
+  const ready = { ...base, vars: 3, init: true };
+
+  const parts = [
+    {
+      title: "Was ist gegeben?",
+      initial: { ...base, hl: "mainc" },
+      intro: "Bevor du Code schreibst, schau, was schon da ist. Im Ordner liegen <code>buffer.h</code>, <code>buffer.c</code> und ein <code>Makefile</code>, alles fertig. Nur <code>main.c</code> ist fast leer: Das ist deine Aufgabe.",
+      steps: [
+        { patch: { code: "given", hl: "size" },
+          say: "<code>buffer.h</code> gibt dir fünf Funktionen für einen <b>Puffer</b>, links als Regal. Die erste: <code>buf_size()</code> sagt, wie viele Fächer er hat. Im Code sind es 678, hier zeichnen wir nur <b>3</b>." },
+        { motion: { label: "buf_produce_elem()" }, seq: script(["E.prod"]), patch: { hl: undefined },
+          say: "<code>buf_produce_elem()</code> erzeugt ein neues Element, hier die Kiste <b>1</b>. Der Erzeuger hält sie in der Hand, im Regal ist sie noch nicht." },
+        { motion: { label: "buf_put_into(elem)" }, seq: script(["E.put"]),
+          say: "<code>buf_put_into(elem)</code> legt die Kiste ins nächste freie Fach. Wo das ist, merkt sich der Puffer mit <code>head</code>: Danach rückt <code>head</code> ein Fach weiter." },
+        { motion: { label: "noch eine Kiste" }, seq: script(["E.prod", "E.put"]),
+          say: "Noch einmal: Kiste <b>2</b> erzeugen und ablegen. Jetzt liegen zwei Kisten im Regal." },
+        { motion: { label: "buf_take_out()" }, seq: script(["V.take"]),
+          say: "<code>buf_take_out()</code> nimmt die <b>älteste</b> Kiste heraus, also die 1. Wo die liegt, zeigt <code>tail</code>. Der Verbraucher hält sie jetzt in der Hand." },
+        { motion: { label: "buf_consume_elem(elem)" }, seq: script(["V.cons"]),
+          say: "<code>buf_consume_elem(elem)</code> verbraucht die Kiste und gibt ihren Speicher frei. Sie ist weg." },
+        { patch: { who: null, th: home, hl: [], note: { title: "Diese Funktionen passen auf nichts auf", detail: "Sie zählen nicht und warten nicht. Zwei Threads könnten gleichzeitig zugreifen, in ein volles Regal legen oder aus einem leeren nehmen." } },
+          say: "Wichtig: Keine dieser Funktionen schützt irgendetwas. Sie zählen nicht, sie warten nicht, sie schließen nichts ab. Darum geht es in der Aufgabe: Wir bauen die Synchronisation drumherum." }
+      ]
+    },
+    {
+      title: "Was müssen wir tun?",
+      initial: { ...base, code: "empty", slots: [1, null, null], head: 1, tail: 0, next: 2, race: 0 },
+      intro: "Es laufen Threads, die gleichzeitig am Puffer arbeiten. Im Regal liegt schon Kiste 1, <code>head</code> zeigt auf <b>Fach 1</b>. Stell dir vor, es gibt <b>zwei Erzeuger</b>, E1 und E2, und niemand passt auf. Was kann schiefgehen?",
+      steps: [
+        { motion: { label: "beide greifen zu" }, seq: s => [{ race: 1, who: null }],
+          say: "E1 hat Kiste 2, E2 hat Kiste 3. Beide rufen gleichzeitig <code>buf_put_into</code> auf. Beide lesen zuerst <code>head</code>, und beide sehen <b>1</b>. Also greifen beide nach <b>demselben Fach</b>." },
+        { motion: { label: "E1 legt in Fach 1" }, seq: s => [{ race: 2, slots: [1, 2, null], head: 2 }],
+          say: "E1 ist zuerst fertig: Kiste 2 liegt in Fach 1, und <code>head</code> rückt auf 2." },
+        { motion: { label: "E2 legt auch in Fach 1" }, seq: s => [{ race: 3, slots: [1, 3, null], head: 0 }],
+          say: "Aber E2 hat ja auch <b>1</b> gelesen. Es legt Kiste 3 ebenfalls in Fach 1 und <b>überschreibt</b> Kiste 2. Dann zählt auch E2 <code>head</code> hoch: von 2 auf 0." },
+        { patch: { race: 4, note: { title: "Race Condition", detail: "Kiste 2 ist verloren, Fach 2 bleibt leer, und head ist zweimal weitergerückt." } },
+          say: "Das Ergebnis ist kaputt: Kiste 2 ist <b>verloren</b>, Fach 2 ist leer, aber <code>head</code> ist schon daran vorbei. Zwei Threads haben gleichzeitig denselben Puffer verändert: eine <b>Race Condition</b> wie in KGÜ 6. Genauso gefährlich ist es, wenn Erzeuger und Verbraucher gleichzeitig dasselbe Fach anfassen." },
+        { patch: { race: 0, slots: [1, null, null], head: 1, note: { title: "Regel 1: immer nur einer am Regal", detail: "Ablegen und Herausnehmen dürfen nie gleichzeitig passieren.", kind: "info" } },
+          say: "Daraus folgt die erste Regel: Am Regal darf immer nur <b>einer</b> sein." },
+        { motion: { label: "Regal voll" }, seq: s => [
+            { note: null, th: home, eh: null, vh: null, slots: [1, 2, 3], head: 0, tail: 0, next: 4 },
+            act({ ...s, next: 4 }, "E.prod"),
+            { who: "E", tone: "w", th: { E: at("put", { k: "wait", t: "voll: warten" }) } }],
+          say: "Jetzt ist das Regal <b>voll</b>, und der Erzeuger hat schon die nächste Kiste. Würde er ablegen, überschreibt er Kiste 1. Er muss <b>warten</b>, bis ein Fach frei wird." },
+        { motion: { label: "Regal leer" }, seq: s => [
+            { who: null, tone: null, th: home, eh: null, slots: [null, null, null], head: 0, tail: 0 },
+            { who: "V", tone: "w", th: { V: at("take", { k: "wait", t: "leer: warten" }) } }],
+          say: "Umgekehrt: Das Regal ist <b>leer</b>. Dann muss der Verbraucher warten, bis eine Kiste kommt." },
+        { patch: { note: { title: "Regel 2: warten und wecken", detail: "Volles Regal: Erzeuger wartet. Leeres Regal: Verbraucher wartet. Und wer wartet, muss geweckt werden, sobald sich etwas ändert.", kind: "info" } },
+          say: "Das ist die zweite Regel: Bei vollem Regal wartet der Erzeuger, bei leerem der Verbraucher. Und sobald sich das ändert, muss der Wartende <b>geweckt</b> werden." }
+      ]
+    },
+    {
+      title: "main.c: Variablen und main()",
+      initial: { ...base, code: "glob", upto: 4, neu: 0 },
+      intro: "Jetzt schreiben wir <code>main.c</code>. Oben die Includes: <code>pthread.h</code> für Threads und Mutex, <code>semaphore.h</code> für Semaphoren, <code>buffer.h</code> für die gegebenen Funktionen.",
+      steps: [
+        { patch: { upto: 5, neu: 4, vars: 1, hl: "gm" },
+          say: "Regel 1, immer nur einer am Regal: Dafür kennen wir den <b>Mutex</b>. Wir nennen ihn <code>buffer_access</code>." },
+        { patch: { upto: 6, neu: 5, vars: 2, hl: "ge" },
+          say: "Regel 2, Erzeuger wartet bei vollem Regal: Dafür zählen wir die <b>freien Fächer</b>, genau wie die freien Plätze im Parkhaus. Das ist die Semaphore <code>empty_bufferslots</code>." },
+        { patch: { upto: 7, neu: 6, vars: 3, hl: "gf" },
+          say: "Und für den Verbraucher zählen wir die <b>belegten Fächer</b>: <code>full_bufferslots</code>. Zwei Zähler, weil zwei verschiedene Threads auf zwei verschiedene Dinge warten." },
+        { patch: { code: "main", upto: 6, neu: 0, init: true, hl: ["m2", "m3", "m4"] },
+          say: "In <code>main</code> richten wir alles ein. Der Mutex startet offen. <code>empty_bufferslots</code> startet mit <code>buf_size()</code>, am Anfang ist ja jedes Fach frei. <code>full_bufferslots</code> startet mit <b>0</b>: Wie das Signal auf der Semaphore-Seite muss der Verbraucher erst warten." },
+        { patch: { upto: 10, neu: 6, hl: ["m5", "m6"] },
+          say: "Dann starten wir die beiden Threads mit <code>pthread_create</code>: einen mit <code>producer</code>, einen mit <code>consumer</code>. <code>pthread_join</code> wartet, bis beide fertig sind." },
+        { patch: { upto: 15, neu: 10, hl: "m7" },
+          say: "Zum Schluss geben wir alles wieder frei: <code>pthread_mutex_destroy</code> für den Mutex und <code>sem_destroy</code> für beide Semaphoren." }
+      ]
+    },
+    {
+      title: "main.c: producer() und consumer()",
+      initial: { ...ready, code: "prodv", upto: 2, neu: 0 },
+      intro: "Jetzt der Erzeuger. Laut Aufgabe läuft er in einer Endlosschleife, also <code>while (1)</code>. Wir gehen Zeile für Zeile durch und sehen links, was jede Zeile macht.",
+      steps: [
+        { motion: { label: "buf_produce_elem()" }, seq: script(["E.prod", { upto: 3, neu: 2 }]),
+          say: "Zuerst die Kiste erzeugen. Das darf er ohne Schutz, denn das Regal fasst er dabei noch nicht an." },
+        { motion: { label: "sem_wait(&empty)" }, seq: script(["E.pw", { upto: 4, neu: 3 }]),
+          say: "Gibt es ein freies Fach? <code>empty_bufferslots</code> ist 3, also minus 1 und weiter. Ein Fach ist jetzt für ihn reserviert. Wäre es 0, würde er hier warten." },
+        { motion: { label: "lock" }, seq: script(["E.pl", { upto: 5, neu: 4 }]),
+          say: "Jetzt ans Regal: <code>pthread_mutex_lock</code>. Ab hier ist der Erzeuger allein am Regal." },
+        { motion: { label: "buf_put_into(elem)" }, seq: script(["E.put", { upto: 6, neu: 5 }]),
+          say: "Die Kiste kommt ins Regal." },
+        { motion: { label: "unlock" }, seq: script(["E.pu", { upto: 7, neu: 6 }]),
+          say: "Sofort wieder aufschließen, damit der Verbraucher ans Regal kann." },
+        { motion: { label: "sem_post(&full)" }, seq: script(["E.pp", { upto: 11, neu: 7 }]),
+          say: "Zuletzt <code>sem_post(&amp;full_bufferslots)</code>: Ein Fach mehr ist belegt. Wartet der Verbraucher, wird er dadurch geweckt." },
+        { patch: { code: "consv", upto: 2, neu: 0, who: null, th: home },
+          say: "Der Verbraucher ist das Spiegelbild. Auch er läuft in einer Endlosschleife." },
+        { motion: { label: "sem_wait(&full)" }, seq: script(["V.cw", { upto: 3, neu: 2 }]),
+          say: "Liegt eine Kiste im Regal? <code>full_bufferslots</code> ist 1, also minus 1 und weiter. Wäre es 0, würde der Verbraucher hier warten." },
+        { motion: { label: "lock" }, seq: script(["V.cl", { upto: 4, neu: 3 }]),
+          say: "Abschließen: Jetzt ist der Verbraucher allein am Regal." },
+        { motion: { label: "buf_take_out()" }, seq: script(["V.take", { upto: 5, neu: 4 }]),
+          say: "Die älteste Kiste herausnehmen." },
+        { motion: { label: "unlock" }, seq: script(["V.cu", { upto: 6, neu: 5 }]),
+          say: "Aufschließen." },
+        { motion: { label: "sem_post(&empty)" }, seq: script(["V.cp", { upto: 7, neu: 6 }]),
+          say: "Ein Fach mehr ist frei: <code>sem_post(&amp;empty_bufferslots)</code>. Wartet der Erzeuger an einem vollen Regal, wird er geweckt." },
+        { motion: { label: "buf_consume_elem(elem)" }, seq: script(["V.cons", { upto: 11, neu: 7 }]),
+          say: "Und erst jetzt, außerhalb des Mutex, wird die Kiste verbraucht. Das braucht keinen Schutz mehr, denn sie liegt nicht mehr im Regal." }
+      ]
+    },
+    {
+      title: "Das Programm läuft",
+      initial: { ...ready, code: "run" },
+      intro: "Rechts stehen jetzt beide Schleifen untereinander. Wir lassen das fertige Programm laufen, zuerst mit einem leeren Regal.",
+      steps: [
+        { motion: { label: "Verbraucher zuerst" }, seq: script(["V.cw"]),
+          say: "Der Verbraucher ist zuerst dran: <code>full_bufferslots</code> ist <b>0</b>, also wartet er bei <code>sem_wait</code>." },
+        { motion: { label: "Erzeuger legt ab" }, seq: script(E_ALL),
+          say: "Der Erzeuger läuft einmal durch seine Schleife und legt eine Kiste ab. Sein <code>sem_post(&amp;full_bufferslots)</code> macht den Zähler zu 1 und weckt den Verbraucher." },
+        { motion: { label: "Verbraucher holt" }, seq: script(["E.home", ...V_ALL]),
+          say: "Der Verbraucher macht weiter, holt die Kiste und gibt mit <code>sem_post(&amp;empty_bufferslots)</code> das Fach wieder frei." },
+        { patch: { who: null, th: home, note: { title: "Leeres Regal: Verbraucher wartet auf full", detail: "Er schläft bei <code>sem_wait(&amp;full_bufferslots)</code>, bis der Erzeuger <code>sem_post</code> aufruft.", kind: "good" } },
+          say: "Fall 1 geklappt: Bei leerem Regal wartet der Verbraucher, und der Erzeuger weckt ihn." },
+        { motion: { label: "Erzeuger füllt das Regal" }, seq: script(["E.prod", { note: null }, "E.pw", "E.put", "E.pp", "E.prod", "E.pw", "E.put", "E.pp", "E.prod", "E.pw", "E.put", "E.pp"]),
+          say: "Jetzt ist der Erzeuger schneller. Er legt drei Kisten ab, <code>empty_bufferslots</code> zählt 3, 2, 1, 0 herunter. Lock und Unlock passieren bei jeder Kiste, wir lassen sie hier weg." },
+        { motion: { label: "4. Kiste" }, seq: script(["E.prod", "E.pw"]),
+          say: "Die vierte Kiste: <code>empty_bufferslots</code> ist <b>0</b>, kein Fach frei. Der Erzeuger wartet bei <code>sem_wait</code>." },
+        { motion: { label: "Verbraucher holt eine" }, seq: script(V_ALL),
+          say: "Der Verbraucher holt die älteste Kiste. Sein <code>sem_post(&amp;empty_bufferslots)</code> macht ein Fach frei und weckt den Erzeuger." },
+        { motion: { label: "beide parallel" }, seq: script(["V.home", "E.pw", "V.cw", "E.pl", "V.cl", "E.put", "E.pu", "V.cl", "E.pp", "V.take", "V.cu", "V.cp", "V.cons"]),
+          say: "Jetzt laufen <b>beide parallel</b>: Der Erzeuger kommt durch <code>sem_wait</code>, gleichzeitig startet der Verbraucher die nächste Runde. Der Erzeuger schließt zuerst ab, also <b>wartet der Verbraucher am Mutex</b>, bis Kiste 5 im Regal liegt. Erst nach <code>unlock</code> darf er ran und holt die älteste Kiste, die 3. Der Mutex sorgt dafür, dass nie beide gleichzeitig am Regal sind." },
+        { patch: { who: null, th: home, note: { title: "Volles Regal: Erzeuger wartet auf empty", detail: "Er schläft bei <code>sem_wait(&amp;empty_bufferslots)</code>, bis der Verbraucher <code>sem_post</code> aufruft. Beide Zähler zusammen ergeben immer die Zahl der Fächer.", kind: "good" } },
+          say: "Fall 2 geklappt. Und schau auf die beiden Zähler: frei plus belegt ist immer 3, wenn gerade keiner mitten im Ablegen ist." }
+      ]
+    },
+    {
+      title: "Falle: die Reihenfolge",
+      initial: { ...ready, code: "trap", swapAnim: true, slots: [1, 2, 3], head: 0, tail: 0, next: 4, empty: 0, full: 3 },
+      intro: "Was passiert, wenn der Erzeuger zuerst abschließt und erst dann auf ein freies Fach wartet? Rechts rot: <code>lock</code> und <code>sem_wait</code> sind vertauscht. Das Regal ist voll.",
+      steps: [
+        { motion: { label: "Erzeuger: erst lock" }, seq: s => script(["E.prod", "E.pl", "E.pw"])(s).map((p, i) => i === 0 ? { ...p, swapAnim: false } : p),
+          say: "Der Erzeuger schließt den Mutex ab und ruft dann <code>sem_wait(&amp;empty_bufferslots)</code> auf. Das Regal ist voll, also wartet er, <b>mit dem Mutex in der Hand</b>." },
+        { motion: { label: "Verbraucher will holen" }, seq: script(["V.cw", "V.cl"]),
+          say: "Der Verbraucher könnte ein Fach frei machen. <code>sem_wait(&amp;full_bufferslots)</code> klappt noch, aber dann will er den Mutex, und den hat der Erzeuger. Also wartet er auch." },
+        { patch: { who: null, th: { E: at("pw", STUCK), V: at("cl", STUCK) }, note: { title: "Deadlock", detail: "Der Erzeuger hält den Mutex und wartet auf ein freies Fach. Nur der Verbraucher könnte eins frei machen, aber er wartet auf den Mutex." } },
+          say: "Jeder wartet auf den anderen: ein <b>Deadlock</b>, genau wie auf der Deadlock-Seite, hier mit Hold and Wait. Der Erzeuger hält den Mutex und wartet." },
+        { patch: { note: { title: "Darum: erst sem_wait, dann lock", detail: "Erst auf einen freien Platz warten, ohne etwas festzuhalten. Abschließen nur für den kurzen Moment am Regal.", kind: "good" } },
+          say: "Die Regel: Erst mit <code>sem_wait</code> auf einen Platz warten, und erst dann abschließen. Wer wartet, darf nichts festhalten, was der andere braucht." }
+      ]
+    },
+    {
+      title: "Merke",
+      scene: "summary",
+      initial: { scene: "summary", k: 0 },
+      intro: "Erstens: Die gegebenen Funktionen legen ab und nehmen heraus, aber sie schützen nichts.",
+      steps: [
+        { patch: { k: 1 }, say: "Zweitens: Wir brauchen einen Mutex für das Regal und zwei Zähler, einen für freie und einen für belegte Fächer." },
+        { patch: { k: 2 }, say: "Drittens: Erst <code>sem_wait</code>, dann <code>lock</code>. Nach dem <code>unlock</code> mit <code>sem_post</code> die andere Seite wecken." }
+      ]
+    }
+  ];
+
+  const lesson = parts.map(part => {
+    let state = part.initial;
+    const frames = [{ say: part.intro, state }];
+    for (const step of part.steps) {
+      const mids = [];
+      const seq = typeof step.seq === "function" ? step.seq(state) : (step.seq || []);
+      for (const p of seq) {
+        // put_into / take_out: erst zur Station gehen, dann wandert die Kiste sichtbar ins Fach bzw. heraus.
+        if (p.th?.E?.p === "put" && p.slots && state.th.E.p !== "put") mids.push(state = merge(state, { who: "E", tone: null, th: { E: at("put") } }));
+        if (p.th?.V?.p === "take" && p.slots && state.th.V.p !== "take") mids.push(state = merge(state, { who: "V", tone: null, th: { V: at("take") } }));
+        state = merge(state, p); mids.push(state);
+      }
+      if (step.patch) state = merge(state, step.patch);
+      frames.push({ ...step, mids, state });
+    }
+    return { ...part, scene: part.scene || "shop", frames };
+  });
+
+  function draw(part, state, instant = false, animate = false) {
+    if (instant) stage.classList.add("instant");
+    scenes.forEach(scene => reveal(scene, scene.dataset.scene === part.scene));
+    const scene = scenes.find(item => item.dataset.scene === part.scene);
+    if (part.scene === "shop") renderShop(state, animate);
+    else renderSteps(scene, state.k);
+    if (instant) {
+      void stage.offsetWidth;
+      stage.classList.remove("instant");
+    }
+  }
+
+  /* ---------- Engine ---------- */
+  let partIndex = 0;
+  let frameIndex = 0;
+  let playback = null;
+  const dots = lesson.map((part, index) => {
+    const dot = document.createElement("button");
+    dot.type = "button";
+    dot.className = "dot";
+    dot.textContent = index + 1;
+    dot.title = part.title;
+    dot.setAttribute("aria-label", "Teil " + (index + 1) + " · " + part.title);
+    dot.addEventListener("click", () => jump(index, 0));
+    $("dots").append(dot);
+    return dot;
+  });
+
+  function lastMotion() {
+    const { frames } = lesson[partIndex];
+    for (let index = frameIndex; index >= 0; index--) if (frames[index].motion) return index;
+    return -1;
+  }
+
+  function updateUI(textFrame) {
+    const part = lesson[partIndex];
+    const frame = part.frames[frameIndex];
+    const nextFrame = part.frames[frameIndex + 1];
+    const button = $("next");
+    $("title").textContent = part.title;
+    $("progress").textContent = `Teil ${partIndex + 1} / ${lesson.length} · Schritt ${frameIndex + 1} / ${part.frames.length}`;
+    $("caption").innerHTML = (textFrame || frame).say;
+    $("prev").disabled = partIndex === 0 && frameIndex === 0;
+    $("again").disabled = lastMotion() < 0;
+    button.disabled = !playback && !nextFrame && partIndex === lesson.length - 1;
+    button.classList.toggle("play", !playback && !!nextFrame?.motion);
+    button.textContent = playback ? "Animation läuft …" :
+      nextFrame?.motion ? nextFrame.motion.label + " →" :
+      !nextFrame && partIndex < lesson.length - 1 ? "Nächster Teil →" : "Weiter →";
+    dots.forEach((dot, index) => {
+      if (index === partIndex) dot.setAttribute("aria-current", "step");
+      else dot.removeAttribute("aria-current");
+    });
+  }
+
+  function stop() {
+    if (!playback) return;
+    playback.timers.forEach(clearTimeout);
+    playback = null;
+  }
+
+  function settle(instant = false, animate = false) {
+    stop();
+    const part = lesson[partIndex];
+    draw(part, part.frames[frameIndex].state, instant, animate);
+    updateUI();
+  }
+
+  const BEAT = 800;
+  function play(index, repeat = false) {
+    stop();
+    const part = lesson[partIndex];
+    const frame = part.frames[index];
+    const previous = part.frames[index - 1];
+    if (!repeat) frameIndex = index;
+    if (reduceMotion.matches) return settle(true);
+    playback = { timers: [] };
+    draw(part, previous.state, true);
+    updateUI(previous);
+    const later = (ms, fn) => playback.timers.push(setTimeout(fn, ms));
+    frame.mids.forEach((state, i) => later(250 + i * BEAT, () => draw(part, state, false, true)));
+    later(250 + frame.mids.length * BEAT + 450, () => settle(false, true));
+  }
+
+  function jump(part, frame, instant = false) {
+    stop();
+    partIndex = part;
+    frameIndex = frame;
+    settle(instant);
+  }
+
+  function next() {
+    if (playback) return settle(true);
+    const part = lesson[partIndex];
+    const upcoming = part.frames[frameIndex + 1];
+    if (upcoming?.motion) play(frameIndex + 1);
+    else if (upcoming) jump(partIndex, frameIndex + 1);
+    else if (partIndex < lesson.length - 1) jump(partIndex + 1, 0);
+  }
+
+  function prev() {
+    if (frameIndex > 0) jump(partIndex, frameIndex - 1, true);
+    else if (partIndex > 0) jump(partIndex - 1, lesson[partIndex - 1].frames.length - 1, true);
+  }
+
+  function again() {
+    const index = lastMotion();
+    if (index >= 0) play(index, true);
+  }
+
+  function fit() {
+    const box = $("stagebox");
+    const width = box.clientWidth;
+    const scale = (window.__mScale && window.__mScale(width, 400)) || Math.min(1, width / 1000, Math.max(.25, (innerHeight - 226) / 400));
+    stage.style.left = (width - scale * 1000) / 2 + "px";
+    stage.style.transform = `scale(${scale})`;
+    box.style.height = scale * 400 + "px";
+  }
+
+  $("next").addEventListener("click", next);
+  $("prev").addEventListener("click", prev);
+  $("reset").addEventListener("click", () => jump(partIndex, 0, true));
+  $("again").addEventListener("click", again);
+  document.addEventListener("keydown", event => {
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    const key = event.key.toLowerCase();
+    if (key === "arrowright" || key === " " || key === "pagedown") {
+      event.preventDefault();
+      if (!event.repeat) next();
+    } else if (key === "arrowleft" || key === "pageup") {
+      event.preventDefault();
+      if (!event.repeat) prev();
+    } else if (key === "r") {
+      jump(partIndex, 0, true);
+    } else if (key === "w" && !event.repeat) {
+      again();
+    }
+  });
+  window.addEventListener("resize", fit);
+  // Teil und Schritt zählen ab null; Schritt 0 ist das Ausgangsbild des Teils.
+  window.__go = (teil, schritt = 0) => {
+    if (!Number.isInteger(teil) || !lesson[teil] || !Number.isInteger(schritt)) return;
+    jump(teil, Math.max(0, Math.min(schritt, lesson[teil].frames.length - 1)), true);
+  };
+  fit();
+  jump(0, 0, true);
+})();
+</script>
+<script src="../start/z.js" defer></script>
+</body>
+</html>

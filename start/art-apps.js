@@ -5,9 +5,16 @@
 <rect x="0.75" y="0.75" width="758.5" height="438.5" rx="21.25" fill="none" stroke="#16181d" stroke-width="1.5"/>
 <rect x="10" y="10" width="740" height="420" rx="14" fill="none" stroke="#16181d" stroke-width="1" opacity=".1"/>
 
-<g class="slot">
-  <rect x="40" y="290" width="300" height="94" rx="10" fill="none" stroke="#16181d" stroke-width="1.5" stroke-dasharray="6 6" stroke-linecap="round" opacity=".4"/>
-  <path d="M184,337 H196 M190,331 V343" fill="none" stroke="#16181d" stroke-width="1.5" stroke-linecap="round" opacity=".4"/>
+<g data-stop="sync">
+  <rect x="40" y="290" width="300" height="94" rx="10" fill="#2b303b" stroke="#16181d" stroke-width="1.5"/>
+  <rect x="54" y="300" width="70" height="74" rx="7" fill="#16181d" stroke="#16181d"/>
+  <text x="89" y="315" text-anchor="middle" font-size="9" font-weight="600" fill="#c9ced8" font-family="IBM Plex Sans, sans-serif" letter-spacing="1">SEMAPHORE</text>
+  <text x="89" y="358" text-anchor="middle" font-size="36" font-weight="600" fill="#ffd400" font-family="JetBrains Mono, monospace">1</text>
+  <path d="M150 302V372M210 302V372M270 302V372M330 302V372" stroke="#fff" stroke-width="2" opacity=".85"/>
+  <rect x="166" y="316" width="28" height="44" rx="7" fill="#2f5fb8" stroke="#0d0f13" stroke-width="1.5"/>
+  <rect x="226" y="316" width="28" height="44" rx="7" fill="#7a4fd0" stroke="#0d0f13" stroke-width="1.5"/>
+  <rect x="172" y="322" width="16" height="8" rx="2" fill="#cfe0f3" opacity=".9"/><rect x="232" y="322" width="16" height="8" rx="2" fill="#cfe0f3" opacity=".9"/>
+  <g transform="translate(286 318)"><path d="M6 14V9a10 10 0 0 1 20 0v5" fill="none" stroke="#ffd400" stroke-width="4" stroke-linecap="round"/><rect x="2" y="13" width="28" height="22" rx="4" fill="#ffd400"/><circle cx="16" cy="23" r="3" fill="#2b303b"/></g>
 </g>
 
 <g data-stop="shell">

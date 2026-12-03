@@ -1,0 +1,732 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="../start/mobil.css">
+<script src="../start/mobil.js"></script>
+<title>KGÜ 7 · Aufgabe 1: Barriere</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+:root {
+  color-scheme: light;
+  --bg: #fff; --fg: #16181d; --muted: #5d6370; --line: #c9ced8; --soft: #f1f2f5;
+  --yellow: #ffd400; --light-yellow: #fff1a8;
+  --t1: #2f5fb8; --t2: #7a4fd0; --t3: #1f7a6d;
+  --wait: #b45309; --orange: #f08a24;
+  --red: #a52a21; --red-light: #fff0ed; --green: #2f6b1a; --green-light: #edf6e5;
+  --sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--fg); font: 18px/1.4 var(--sans); }
+.wrap { max-width: 1064px; margin: 0 auto; padding: 10px 16px; }
+.top { height: 26px; display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
+  border-bottom: 1px solid var(--line); color: var(--muted); font-size: 13px; font-weight: 600;
+  letter-spacing: .065em; text-transform: uppercase; }
+.top strong { color: var(--fg); }
+.top span { white-space: nowrap; }
+.stagebox { position: relative; margin: 8px 0 0; overflow: hidden; }
+.stage { position: absolute; top: 0; left: 0; width: 1000px; height: 400px; transform-origin: top left; }
+.scene { position: absolute; inset: 0; opacity: 0; visibility: hidden; transition: opacity .3s, visibility 0s .3s; }
+.scene.on { opacity: 1; visibility: visible; transition-delay: 0s; }
+.reveal { opacity: 0; visibility: hidden; transition: opacity .45s, visibility 0s .45s; }
+.reveal.on { opacity: 1; visibility: visible; transition-delay: 0s; }
+.instant *, .instant { animation: none !important; transition: none !important; }
+svg { display: block; }
+svg.icon { width: 27px; height: 27px; fill: none; stroke: currentColor; stroke-width: 2.4;
+  stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.definitions { position: absolute; width: 0; height: 0; overflow: hidden; }
+h2, h3, p, pre, ol, ul { margin: 0; }
+code, .mono { font-family: var(--mono); font-variant-ligatures: none; }
+.panel { border: 2px solid var(--fg); border-radius: 12px; background: #fff; }
+.label { color: var(--muted); font-size: 12.5px; font-weight: 600; letter-spacing: .075em; text-transform: uppercase; }
+
+/* ---------- Thread-Spuren ---------- */
+.lanes { position: absolute; left: 0; top: 0; width: 505px; height: 280px; }
+.st { position: absolute; top: 34px; transform: translateX(-50%); font: 600 12px/1 var(--mono); color: var(--muted);
+  white-space: nowrap; transition: opacity .4s, color .25s; }
+.st.hot { color: var(--fg); }
+.st.gone { opacity: 0; }
+.bar { position: absolute; left: 351px; top: 54px; width: 6px; height: 202px; border-radius: 3px; background: var(--red); }
+.bar.open { background: var(--green); }
+.barlbl { position: absolute; left: 354px; top: 8px; transform: translateX(-50%); padding: 2px 8px; border-radius: 6px;
+  background: var(--red); color: #fff; font: 600 12px/18px var(--sans); letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; }
+.barlbl.open { background: var(--green); }
+.marker { position: absolute; left: 0; top: 0; width: 46px; height: 28px; margin: -14px 0 0 -23px; border-radius: 8px;
+  display: grid; place-items: center; color: #fff; font: 600 14px/1 var(--mono); border: 2px solid #0d0f13;
+  transition: left .6s cubic-bezier(.4,.1,.3,1), top .6s, box-shadow .25s; }
+.marker.who { box-shadow: 0 0 0 3px var(--yellow), 0 0 0 4.5px #0d0f13, 0 0 14px rgba(255,212,0,.6); }
+.marker.who.w { box-shadow: 0 0 0 3px var(--orange), 0 0 0 4.5px #0d0f13, 0 0 14px rgba(240,138,36,.6); }
+.marker .badge { position: absolute; left: 50%; top: -25px; transform: translateX(-50%); padding: 1px 8px; border-radius: 6px;
+  font: 600 12.5px/18px var(--sans); white-space: nowrap; opacity: 0; transition: opacity .3s; }
+.marker .badge.on { opacity: 1; }
+.badge.wait { background: var(--wait); color: #fff; animation: blink 1.6s ease-in-out infinite; }
+.badge.woke { background: var(--green); color: #fff; }
+.badge.info { background: var(--fg); color: #fff; }
+.badge.stuck { background: var(--red); color: #fff; }
+.badge.done { background: var(--green); color: #fff; }
+@keyframes blink { 50% { box-shadow: 0 0 0 5px rgba(180,83,9,.25); } }
+
+.note { position: absolute; left: 12px; top: 266px; width: 488px; height: 122px; padding: 9px 14px;
+  border: 2px solid var(--red); border-radius: 10px; background: var(--red-light); color: var(--red); }
+.note.good { border-color: var(--green); background: var(--green-light); color: var(--green); }
+.note.info { border-color: var(--fg); background: var(--light-yellow); color: var(--fg); }
+.note strong { display: block; font-size: 20px; line-height: 1.2; }
+.note span { display: block; margin-top: 3px; font-size: 14.5px; line-height: 1.32; }
+.note code { font-size: 13.5px; }
+
+/* ---------- Gemeinsame Variablen ---------- */
+.vars { position: absolute; left: 516px; top: 12px; width: 130px; display: grid; gap: 10px; }
+.var { border: 2px solid var(--fg); border-radius: 10px; padding: 6px 8px 7px; text-align: center; background: #fff; }
+.var .label { font-size: 12px; letter-spacing: .02em; text-transform: none; font-family: var(--mono); }
+.var .v { margin-top: 3px; height: 40px; display: flex; align-items: center; justify-content: center; gap: 6px;
+  font: 600 34px/1 var(--mono); }
+.var .v.own { font: 600 17px/1 var(--sans); }
+.var .v svg { width: 23px; height: 23px; }
+.var .sub { font-size: 12.5px; color: var(--muted); }
+.var.off { opacity: .35; }
+.board { position: relative; background: var(--fg); border-color: var(--fg); color: #fff; box-shadow: inset 0 0 0 2px #3a3f4b; }
+.board .label { color: #c9ced8; }
+.board .v { height: 58px; margin-top: 4px; border-radius: 6px; background: #20242c; font-size: 48px; color: var(--yellow); }
+.board.zero .v { color: #ff8a7a; }
+.board .sub { color: #c9ced8; margin-top: 4px; }
+.fly { position: absolute; right: -6px; top: 26px; padding: 0 7px; border-radius: 6px; font: 600 16px/24px var(--mono);
+  pointer-events: none; animation: fly 1s ease-out forwards; }
+.fly.up { background: var(--green); color: #fff; }
+.fly.down { background: var(--wait); color: #fff; }
+@keyframes fly { 0% { opacity: 0; transform: translateY(8px); } 20% { opacity: 1; } 100% { opacity: 0; transform: translateY(-26px); } }
+.pulse { animation: pulse .7s ease-out; }
+@keyframes pulse { 35% { box-shadow: 0 0 0 9px rgba(255,212,0,.55); } }
+
+/* ---------- Code rechts ---------- */
+.codep { position: absolute; left: 660px; top: 12px; width: 328px; height: 376px; overflow: hidden; }
+.codep h3 { background: var(--soft); border-bottom: 1px solid var(--line); padding: 6px 12px; font-size: 13px; font-weight: 600; color: var(--muted);
+  border-radius: 10px 10px 0 0; display: flex; justify-content: space-between; }
+.codep ol { list-style: none; padding: 6px 6px; margin: 0; display: grid; gap: 1px; }
+.codep li { display: flex; align-items: center; height: 25px; padding: 0 6px 0 0; border-radius: 5px;
+  font: 14px/1 var(--mono); white-space: pre; transition: background .25s; }
+.codep li .dots { width: 34px; flex: none; display: flex; gap: 2px; justify-content: flex-end; padding-right: 5px; }
+.codep li .dots i { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid #0d0f13; }
+.codep li i.c { font-style: normal; color: var(--muted); }
+.codep li.active { background: var(--light-yellow); font-weight: 600; }
+.codep li.active.w { background: #fde3c8; color: #7c2d12; }
+.codep li.neu { box-shadow: inset 3px 0 0 var(--green); }
+.codep li.neu:not(.active) { background: var(--green-light); }
+.codep li.strike { color: #9aa0ab; text-decoration: line-through; }
+.codep li.blank { height: 10px; }
+
+/* ---------- Merke ---------- */
+.summary { display: grid; gap: 12px; padding: 14px 20px; }
+.rule { height: 116px; display: grid; grid-template-columns: 48px 1fr; align-items: center; gap: 16px; padding: 10px 20px; }
+.rule .icon { width: 40px; height: 40px; }
+.rule h2 { font-size: 22px; }
+.rule p { font-size: 17.5px; line-height: 1.35; }
+.rule p code { font-size: 16px; }
+.rule.first { background: var(--light-yellow); }
+
+/* ---------- Text und Steuerung ---------- */
+.cap { margin-top: 8px; min-height: 116px; }
+.cap h1 { margin: 0 0 3px; font-size: 23px; line-height: 1.2; font-weight: 600; }
+.cap p { font-size: 20px; line-height: 1.36; }
+.cap code { background: var(--soft); border-radius: 4px; padding: 0 4px; font-size: .88em; }
+.controls { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+button { font: 600 16px/1.3 var(--sans); cursor: pointer; border: 1.5px solid var(--fg); border-radius: 8px;
+  background: #fff; color: var(--fg); padding: 6px 13px; }
+button:hover:not(:disabled) { box-shadow: inset 0 0 0 1px currentColor; }
+button:disabled { opacity: .35; cursor: default; }
+button:focus-visible { outline: 3px solid var(--t1); outline-offset: 2px; }
+.dotsnav { display: flex; flex-wrap: wrap; gap: 5px; }
+.dot { width: 30px; height: 30px; padding: 0; border-radius: 50%; border-color: var(--line); font: 600 14px var(--mono); }
+.dot[aria-current="step"] { background: var(--fg); color: #fff; border-color: var(--fg); }
+#next { min-width: 210px; background: var(--fg); color: #fff; margin-left: auto; }
+#next.play { background: var(--yellow); color: var(--fg); }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+}
+</style>
+</head>
+<body>
+<svg class="definitions" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <defs>
+    <symbol id="i-closed" viewBox="0 0 32 32"><rect x="6" y="14" width="20" height="14" rx="3"/><path d="M10 14V9a6 6 0 0 1 12 0v5m-6 5v4"/></symbol>
+    <symbol id="i-open" viewBox="0 0 32 32"><rect x="6" y="14" width="20" height="14" rx="3"/><path d="M10 14V9a6 6 0 0 1 12 0m-6 10v4"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 32 32"><rect x="6" y="14" width="20" height="14" rx="3"/><path d="M10 14V9a6 6 0 0 1 12 0v5"/></symbol>
+    <symbol id="i-one" viewBox="0 0 32 32"><path d="M5 16h14m-4-5 5 5-5 5"/><path d="M25 7v18"/></symbol>
+    <symbol id="i-chain" viewBox="0 0 32 32"><rect x="3" y="11" width="10" height="10" rx="2"/><rect x="19" y="11" width="10" height="10" rx="2"/><path d="M13 16h6m-3-3 3 3-3 3"/></symbol>
+  </defs>
+</svg>
+
+<main class="wrap">
+  <header class="top">
+    <span><strong>KGÜ 7</strong> · Aufgabe 1: Barriere</span>
+    <span id="progress"></span>
+  </header>
+
+  <div class="stagebox" id="stagebox">
+    <div class="stage" id="stage">
+
+      <!-- Thread-Spuren -->
+      <section class="scene" data-scene="lanes" aria-label="Drei Threads an der Barriere">
+        <svg class="lanes" viewBox="0 0 505 280" aria-hidden="true">
+          <g stroke="#c9ced8" stroke-width="2">
+            <path d="M18 92H496M18 162H496M18 232H496"/>
+          </g>
+          <g id="ticks" stroke="#8a909c" stroke-width="2"></g>
+        </svg>
+        <div id="stations"></div>
+        <div class="bar" id="bar"></div>
+        <div class="barlbl" id="barlbl">Barriere</div>
+        <div id="markers"></div>
+        <div class="note reveal" id="note"><strong></strong><span></span></div>
+
+        <div class="vars">
+          <div class="var" id="v-mut"><p class="label">Mutex mut</p><div class="v own" id="mut-v"></div></div>
+          <div class="var" id="v-count"><p class="label">count</p><div class="v" id="count-v">0</div><p class="sub">N = 3</p></div>
+          <div class="var board" id="v-sem"><p class="label">barrier_sem</p><div class="v" id="sem-v">0</div><p class="sub">Startwert 0</p></div>
+        </div>
+
+        <div class="panel codep"><h3><span>barrier()</span><span id="code-tag">Aufgabe</span></h3><ol id="code"></ol></div>
+      </section>
+
+      <!-- Merke -->
+      <section class="scene summary" data-scene="summary" aria-label="Merke">
+        <div class="panel rule first"><svg class="icon" aria-hidden="true"><use href="#i-lock"/></svg>
+          <div><h2>a) Der Mutex schützt count</h2><p>Ohne ihn können zwei Threads gleichzeitig <code>count++</code> machen. Dann geht ein Hochzählen verloren, <code>count</code> wird nie N, und keiner kommt weiter.</p></div></div>
+        <div class="panel rule reveal" data-from="1"><svg class="icon" aria-hidden="true"><use href="#i-one"/></svg>
+          <div><h2>b) Ein sem_post weckt nur einen</h2><p>Es warten N Threads, aber <code>sem_post</code> kommt nur einmal. Einer läuft weiter, die anderen N−1 hängen für immer.</p></div></div>
+        <div class="panel rule reveal" data-from="2"><svg class="icon" aria-hidden="true"><use href="#i-chain"/></svg>
+          <div><h2>c) N-mal posten oder weitergeben</h2><p>Entweder ruft der letzte Thread <code>sem_post</code> N-mal auf. Oder jeder Thread ruft nach <code>sem_wait</code> selbst <code>sem_post</code> auf und weckt so den nächsten.</p></div></div>
+      </section>
+    </div>
+  </div>
+
+  <div class="cap" aria-live="polite" aria-atomic="true">
+    <h1 id="title"></h1>
+    <p id="caption"></p>
+  </div>
+  <nav class="controls ctl" aria-label="Steuerung">
+    <button id="prev" type="button" title="Zurück (linke Pfeiltaste)" aria-label="Zurück">←</button>
+    <div class="dotsnav" id="dots" role="group" aria-label="Teile"></div>
+    <button id="reset" type="button" title="Teil neu (R)" aria-label="Teil neu">↺</button>
+    <button id="again" type="button" title="Letzte Animation wiederholen (W)">Nochmal</button>
+    <button id="pause" type="button" title="Animation anhalten / fortsetzen (P)" aria-pressed="false">Pause</button>
+    <button id="next" type="button" title="Weiter (rechte Pfeiltaste oder Leertaste)">Weiter →</button>
+  </nav>
+</main>
+
+<script>
+/* Pause: hält Timer und alle laufenden Animationen an (Taste P). Jede andere Bedienung setzt zuerst fort. */
+(() => {
+  const nativeSet = window.setTimeout.bind(window);
+  const nativeClear = window.clearTimeout.bind(window);
+  const timers = new Map();
+  let nextId = 1, paused = false, frozen = [];
+  window.setTimeout = (fn, ms = 0, ...args) => {
+    const id = nextId++;
+    const t = { run: () => { timers.delete(id); fn(...args); }, left: Math.max(0, ms), due: 0, h: null };
+    timers.set(id, t);
+    if (!paused) { t.due = performance.now() + t.left; t.h = nativeSet(t.run, t.left); }
+    return id;
+  };
+  window.clearTimeout = id => {
+    const t = timers.get(id);
+    if (t) { nativeClear(t.h); timers.delete(id); } else nativeClear(id);
+  };
+  function button() { return document.getElementById("pause"); }
+  function show() {
+    const b = button(); if (!b) return;
+    b.textContent = paused ? "Fortsetzen" : "Pause";
+    b.classList.toggle("paused", paused);
+    b.setAttribute("aria-pressed", String(paused));
+  }
+  function pause() {
+    if (paused) return;
+    paused = true;
+    const now = performance.now();
+    for (const t of timers.values()) { nativeClear(t.h); t.left = Math.max(0, t.due - now); }
+    frozen = document.getAnimations().filter(a => a.playState === "running");
+    frozen.forEach(a => a.pause());
+    show();
+  }
+  function resume() {
+    if (!paused) return;
+    paused = false;
+    frozen.forEach(a => { try { a.play(); } catch (e) {} });
+    frozen = [];
+    const now = performance.now();
+    for (const t of timers.values()) { t.due = now + t.left; t.h = nativeSet(t.run, t.left); }
+    show();
+  }
+  const toggle = () => (paused ? resume() : pause());
+  document.addEventListener("keydown", e => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key.toLowerCase() === "p") { if (!e.repeat) toggle(); e.preventDefault(); e.stopImmediatePropagation(); return; }
+    resume();
+  }, true);
+  document.addEventListener("click", e => {
+    const b = button();
+    if (b && b.contains(e.target)) { toggle(); return; }
+    if (e.target.closest("button")) resume();
+  }, true);
+  document.addEventListener("DOMContentLoaded", show);
+})();
+</script>
+<style>
+#pause.paused { background: var(--yellow, #ffd400); border-color: var(--fg, #111); }
+</style>
+<script>
+(() => {
+  "use strict";
+
+  const $ = id => document.getElementById(id);
+  const stage = $("stage");
+  const scenes = [...stage.querySelectorAll("[data-scene]")];
+  const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
+
+  /* ---------- Spuren und Stationen ---------- */
+  const IDS = ["T1", "T2", "T3"];
+  const COLORS = { T1: "#2f5fb8", T2: "#7a4fd0", T3: "#1f7a6d" };
+  const LANEY = { T1: 92, T2: 162, T3: 232 };
+  const STX = { start: 36, lock: 90, inc: 148, if: 202, post: 202, unlock: 258, wait: 314, post2: 404, past: 468 };
+  const LABELS = [["lock", "lock"], ["inc", "count++"], ["if", "if"], ["unlock", "unlock"], ["wait", "sem_wait"], ["post2", "sem_post"], ["past", "weiter"]];
+
+  $("stations").innerHTML = LABELS.map(([k, t]) =>
+    `<div class="st" data-st="${k}" style="left:${STX[k]}px">${t}</div>`).join("");
+  $("ticks").innerHTML = ["lock", "inc", "if", "unlock", "wait"].map(k =>
+    `<path d="M${STX[k]} 84v16M${STX[k]} 154v16M${STX[k]} 224v16"/>`).join("");
+
+  const markers = {};
+  for (const id of IDS) {
+    const node = document.createElement("div");
+    node.className = "marker";
+    node.style.background = COLORS[id];
+    node.innerHTML = `${id}<span class="badge"></span>`;
+    $("markers").append(node);
+    markers[id] = { node, badge: node.querySelector(".badge") };
+  }
+
+  /* ---------- Code ---------- */
+  // k: Schlüssel der Zeile; Stationen zeigen über LINEOF auf eine Zeile.
+  function codeLines(variant) {
+    const L = [
+      { t: "<i class=\"c\">// barrier_sem startet mit 0</i>" },
+      { k: "sig", t: "void barrier() {" },
+      { k: "l1", t: "  pthread_mutex_lock(&amp;mut);", strike: variant === "nomutex" },
+      { k: "l2", t: "  count++;" },
+      { k: "l3", t: "  if (count == N) {" }
+    ];
+    if (variant === "loop") {
+      L.push({ k: "l4", t: "    for (int i = 0; i &lt; N; i++)", neu: true });
+      L.push({ k: "l4b", t: "      sem_post(&amp;barrier_sem);", neu: true });
+    } else {
+      L.push({ k: "l4", t: "    sem_post(&amp;barrier_sem);" });
+    }
+    L.push({ k: "l5", t: "  }" });
+    L.push({ k: "l6", t: "  pthread_mutex_unlock(&amp;mut);", strike: variant === "nomutex" });
+    L.push({ k: "l7", t: "  sem_wait(&amp;barrier_sem);" });
+    if (variant === "turn") L.push({ k: "l8", t: "  sem_post(&amp;barrier_sem);", neu: true });
+    L.push({ k: "end", t: "}" });
+    return L;
+  }
+  const LINEOF = { lock: "l1", inc: "l2", if: "l3", unlock: "l6", wait: "l7", post2: "l8", past: "end" };
+  const lineOf = (pos, variant) => pos === "post" ? (variant === "loop" ? "l4b" : "l4") : LINEOF[pos];
+  const TAGS = { orig: "Aufgabe", nomutex: "ohne Mutex", loop: "Lösung 1", turn: "Lösung 2" };
+
+  /* ---------- Zeichnen ---------- */
+  function reveal(node, visible) {
+    node.classList.toggle("on", visible);
+    node.setAttribute("aria-hidden", String(!visible));
+  }
+
+  let shown = null;
+  function bump(node) {
+    node.classList.remove("pulse");
+    void node.offsetWidth;
+    node.classList.add("pulse");
+  }
+  function fly(diff) {
+    const el = document.createElement("span");
+    el.className = "fly " + (diff > 0 ? "up" : "down");
+    el.textContent = (diff > 0 ? "+" : "−") + Math.abs(diff);
+    $("v-sem").append(el);
+    setTimeout(() => el.remove(), 1100);
+  }
+
+  function renderLanes(state, animate) {
+    const variant = state.code;
+    const tone = state.tone === "w";
+    for (const id of IDS) {
+      const th = state.th[id];
+      const m = markers[id];
+      m.node.style.left = STX[th.p] + "px";
+      m.node.style.top = LANEY[id] + "px";
+      m.node.classList.toggle("who", state.who === id);
+      m.node.classList.toggle("w", state.who === id && tone);
+      const b = th.b;
+      m.badge.className = "badge" + (b ? " on " + b.k : "");
+      m.badge.textContent = b ? b.t : "";
+    }
+    // Stationen
+    const hot = state.who ? state.th[state.who].p : null;
+    document.querySelectorAll(".st").forEach(st => {
+      st.classList.toggle("gone", st.dataset.st === "post2" && variant !== "turn");
+      st.classList.toggle("hot", st.dataset.st === hot || (hot === "post" && st.dataset.st === "if"));
+    });
+    const allPast = IDS.every(id => ["past", "post2"].includes(state.th[id].p));
+    $("bar").classList.toggle("open", allPast);
+    $("barlbl").classList.toggle("open", allPast);
+    // Variablen
+    $("v-mut").classList.toggle("off", variant === "nomutex");
+    $("mut-v").innerHTML = variant === "nomutex" ? "<span>fehlt</span>" : state.owner
+      ? `<svg class="icon" aria-hidden="true"><use href="#i-closed"/></svg><span style="color:#fff;background:${COLORS[state.owner]};border-radius:5px;padding:1px 6px">${state.owner}</span>`
+      : `<svg class="icon" aria-hidden="true"><use href="#i-open"/></svg><span>frei</span>`;
+    $("count-v").textContent = state.count;
+    $("sem-v").textContent = state.sem;
+    $("v-sem").classList.toggle("zero", state.sem === 0);
+    if (animate && shown) {
+      if (shown.count !== state.count) bump($("v-count"));
+      if (shown.sem !== state.sem) { bump($("v-sem")); fly(state.sem - shown.sem); }
+      if (shown.owner !== state.owner) bump($("v-mut"));
+    }
+    // Code
+    $("code-tag").textContent = TAGS[variant];
+    const at = {};
+    for (const id of IDS) {
+      const k = lineOf(state.th[id].p, variant);
+      if (k) (at[k] = at[k] || []).push(id);
+    }
+    const hl = state.who ? lineOf(state.th[state.who].p, variant) : null;
+    $("code").innerHTML = codeLines(variant).map(line =>
+      `<li class="${line.strike ? "strike" : ""}${line.neu ? " neu" : ""}${line.k && line.k === hl ? " active" + (tone ? " w" : "") : ""}">` +
+      `<span class="dots">${(at[line.k] || []).map(id => `<i style="background:${COLORS[id]}"></i>`).join("")}</span>${line.t}</li>`).join("");
+    // Hinweis
+    const note = $("note");
+    reveal(note, !!state.note);
+    if (state.note) {
+      note.className = "note reveal on " + (state.note.kind || "");
+      note.querySelector("strong").textContent = state.note.title;
+      note.querySelector("span").innerHTML = state.note.detail;
+    }
+    shown = state;
+  }
+
+  function renderSteps(scene, k) {
+    scene.querySelectorAll("[data-from]").forEach(node => reveal(node, k >= +node.dataset.from));
+  }
+
+  /* ---------- Inhalt ---------- */
+  const at = (p, b) => ({ p, b: b || null });
+  const WAIT = { k: "wait", t: "wartet" };
+  const WOKE = { k: "woke", t: "geweckt" };
+  const STUCK = { k: "stuck", t: "hängt" };
+  const DONE = { k: "done", t: "durch" };
+  const info = t => ({ k: "info", t });
+  const startTh = { T1: at("start"), T2: at("start"), T3: at("start") };
+  const base = { scene: "lanes", code: "orig", th: startTh, owner: null, count: 0, sem: 0, who: null, tone: null, note: null };
+  const two = { ...base, th: { T1: at("wait", WAIT), T2: at("wait", WAIT), T3: at("start") }, count: 2 };
+
+  // Ein Thread läuft durch barrier(), ohne dass count N wird.
+  const runFirst = (id, n) => [
+    { who: id, tone: null, owner: id, th: { [id]: at("lock") } },
+    { th: { [id]: at("inc") }, count: n },
+    { th: { [id]: at("if", info(n + " == 3? nein")) } },
+    { owner: null, th: { [id]: at("unlock") } },
+    { tone: "w", th: { [id]: at("wait", WAIT) } }
+  ];
+  // T3 kommt als Letzter bis zum sem_post.
+  const lastIn = [
+    { who: "T3", tone: null, owner: "T3", th: { T3: at("lock") } },
+    { th: { T3: at("inc") }, count: 3 },
+    { th: { T3: at("if", info("3 == 3? ja")) } }
+  ];
+
+  const parts = [
+    {
+      title: "Die Aufgabe: eine Barriere",
+      initial: { ...base },
+      intro: "Eine <b>Barriere</b> ist eine Stelle im Programm, an der alle N Threads aufeinander warten. Erst wenn alle angekommen sind, darf jeder weiter. Hier ist N = 3: links laufen T1, T2 und T3 durch <code>barrier()</code>, rechts steht der Code, in der Mitte die gemeinsamen Variablen.",
+      steps: [
+        { patch: { note: { title: "Die rote Linie ist die Barriere", detail: "Sie soll erst aufgehen, wenn alle drei Threads bei <code>sem_wait</code> angekommen sind. <code>barrier_sem</code> startet mit 0, also wartet dort zuerst jeder.", kind: "info" } },
+          say: "Die rote Linie ist die Barriere. Sie soll erst grün werden, wenn alle drei Threads da sind. Wir nehmen an: <code>barrier_sem</code> startet mit <b>0</b>, so wie beim Signal auf der Semaphore-Seite." }
+      ]
+    },
+    {
+      title: "a) Wozu lock und unlock?",
+      initial: { ...base },
+      intro: "Teil a) fragt: Was machen <code>pthread_mutex_lock</code> und <code>pthread_mutex_unlock</code> hier? Schauen wir zuerst zu, wie T1 und T2 ankommen.",
+      steps: [
+        { motion: { label: "T1: barrier()" }, seq: runFirst("T1", 1),
+          say: "T1 schließt den Mutex ab, <code>count</code> wird <b>1</b>. 1 ist nicht 3, also kein <code>sem_post</code>. T1 schließt auf und ruft <code>sem_wait</code> auf: <code>barrier_sem</code> ist 0, T1 wartet." },
+        { motion: { label: "T2: barrier()" }, seq: runFirst("T2", 2),
+          say: "T2 macht dasselbe: <code>count</code> wird <b>2</b>, wieder kein <code>sem_post</code>, und T2 wartet auch an der Barriere." },
+        { patch: { who: null, tone: null, note: { title: "Antwort a): Der Mutex schützt count", detail: "Zwischen lock und unlock ist immer nur ein Thread. So kann <code>count++</code> von zwei Threads nicht durcheinander geraten.", kind: "good" } },
+          say: "Das ist schon die Antwort auf a): <code>lock</code> und <code>unlock</code> schützen <code>count</code>. Das Hochzählen und die Prüfung <code>count == N</code> macht immer nur ein Thread auf einmal. Warum das hier so wichtig ist, sehen wir gleich." },
+        { patch: { code: "nomutex", th: { T1: at("wait", WAIT), T2: at("start"), T3: at("start") }, count: 1, note: { title: "Was wäre ohne Mutex?", detail: "Gleiche Barriere, aber ohne lock und unlock. T1 wartet schon, <code>count</code> ist 1. Jetzt kommen T2 und T3 gleichzeitig.", kind: "info" } },
+          say: "Kurzer Blick zurück zu KGÜ 6: dieselbe Barriere <b>ohne</b> Mutex. T1 wartet schon, <code>count</code> ist 1. Jetzt kommen T2 und T3 genau gleichzeitig." },
+        { motion: { label: "T2 und T3: count++" }, seq: [
+            { note: null, who: null, th: { T2: at("inc", info("liest 1")), T3: at("inc", info("liest 1")) } },
+            { th: { T2: at("inc", info("rechnet 1 + 1")), T3: at("inc", info("rechnet 1 + 1")) } },
+            { count: 2, th: { T2: at("inc", info("schreibt 2")), T3: at("inc", info("schreibt 2")) } }
+          ],
+          say: "<code>count++</code> sind eigentlich drei Schritte: lesen, plus 1, zurückschreiben. Beide lesen <b>1</b>, beide schreiben <b>2</b>. Ein Hochzählen ist verloren: <code>count</code> ist 2 statt 3." },
+        { motion: { label: "T2 und T3: weiter" }, seq: [
+            { th: { T2: at("if", info("2 == 3? nein")), T3: at("if", info("2 == 3? nein")) } },
+            { th: { T2: at("wait", WAIT), T3: at("wait", WAIT) } }
+          ],
+          patch: { th: { T1: at("wait", STUCK), T2: at("wait", STUCK), T3: at("wait", STUCK) }, note: { title: "Keiner kommt je weiter", detail: "<code>count</code> wird nie 3, also ruft niemand <code>sem_post</code> auf. Alle drei hängen. Darum braucht die Barriere den Mutex." } },
+          say: "Für beide ist <code>count</code> 2, also ruft keiner <code>sem_post</code> auf. Alle drei warten bei <code>sem_wait</code>, und niemand weckt sie. Ohne Mutex hängt das ganze Programm." }
+      ]
+    },
+    {
+      title: "b) Warum ist das keine Barriere?",
+      initial: { ...two },
+      intro: "Zurück zum Code aus der Aufgabe, mit Mutex. T1 und T2 warten, <code>count</code> ist 2. Jetzt kommt T3 als Letzter.",
+      steps: [
+        { motion: { label: "T3: barrier()" }, seq: [...lastIn,
+            { th: { T3: at("post", info("sem_post")) }, sem: 1 },
+            { th: { T1: at("wait", WOKE) } },
+            { owner: null, th: { T3: at("unlock") } }
+          ],
+          say: "T3 zählt auf <b>3</b>, jetzt gilt <code>count == N</code>. T3 ruft <b>einmal</b> <code>sem_post</code> auf: <code>barrier_sem</code> wird 1, und ein wartender Thread wird geweckt, hier T1." },
+        { motion: { label: "T1 geht weiter" }, seq: [
+            { who: "T1", tone: null, th: { T1: at("past", DONE) }, sem: 0 }
+          ],
+          say: "T1 holt sich die 1: <code>barrier_sem</code> ist wieder <b>0</b>, und T1 ist durch die Barriere." },
+        { motion: { label: "T3: sem_wait" }, seq: [
+            { who: "T3", tone: "w", th: { T3: at("wait", WAIT) } }
+          ],
+          say: "Jetzt kommt T3 selbst bei <code>sem_wait</code> an. <code>barrier_sem</code> ist 0, also wartet T3, genau wie T2." },
+        { patch: { who: null, tone: null, th: { T1: at("past", DONE), T2: at("wait", STUCK), T3: at("wait", STUCK) },
+            note: { title: "Antwort b): T2 und T3 hängen für immer", detail: "Es gab nur <b>ein</b> <code>sem_post</code>, aber N Threads warten. Einer kommt durch, die anderen N−1 hängen. Wer die 1 bekommt, ist Zufall, es ist aber immer nur einer." } },
+          say: "Das ist die Antwort auf b): <code>sem_post</code> wird nur <b>einmal</b> aufgerufen, weil nur der letzte Thread in das <code>if</code> kommt. Damit wird nur ein Thread geweckt. Die anderen N−1 warten für immer." }
+      ]
+    },
+    {
+      title: "c) Lösung 1: N-mal sem_post",
+      initial: { ...two, code: "loop" },
+      intro: "Erste Lösung: Der letzte Thread ruft <code>sem_post</code> nicht einmal, sondern <b>N-mal</b> auf, mit einer Schleife. Rechts grün markiert. T1 und T2 warten schon.",
+      steps: [
+        { motion: { label: "T3: barrier()" }, seq: [...lastIn,
+            { th: { T3: at("post", info("1. sem_post")), T1: at("wait", WOKE) }, sem: 1 },
+            { th: { T3: at("post", info("2. sem_post")), T2: at("wait", WOKE) }, sem: 2 },
+            { th: { T3: at("post", info("3. sem_post")) }, sem: 3 },
+            { owner: null, th: { T3: at("unlock") } }
+          ],
+          say: "T3 zählt auf 3 und ruft in der Schleife <b>dreimal</b> <code>sem_post</code> auf. <code>barrier_sem</code> steht jetzt auf <b>3</b>, T1 und T2 sind geweckt. Eine 1 liegt noch für T3 bereit." },
+        { motion: { label: "Alle gehen weiter" }, seq: [
+            { who: "T1", tone: null, th: { T1: at("past", DONE) }, sem: 2 },
+            { who: "T2", th: { T2: at("past", DONE) }, sem: 1 },
+            { who: "T3", th: { T3: at("wait") } },
+            { th: { T3: at("past", DONE) }, sem: 0 }
+          ],
+          say: "Jedes <code>sem_wait</code> holt sich eine 1: T1, T2 und zuletzt T3 kommen durch. <code>barrier_sem</code> ist am Ende wieder <b>0</b>." },
+        { patch: { who: null, note: { title: "Die Barriere funktioniert", detail: "Alle drei sind durch, und keiner ist zu früh losgelaufen: Das <code>sem_post</code> kam erst, als alle N da waren.", kind: "good" } },
+          say: "Keiner ist zu früh durchgegangen, denn die <code>sem_post</code>-Aufrufe kamen erst, als alle drei da waren. Und jeder Wartende hat seine eigene 1 bekommen." }
+      ]
+    },
+    {
+      title: "c) Lösung 2: weitergeben",
+      initial: { ...two, code: "turn" },
+      intro: "Zweite Lösung: Der Code bleibt fast gleich, aber jeder Thread ruft <b>direkt nach</b> <code>sem_wait</code> selbst <code>sem_post</code> auf, rechts grün markiert. So reicht jeder die 1 an den nächsten weiter.",
+      steps: [
+        { motion: { label: "T3: barrier()" }, seq: [...lastIn,
+            { th: { T3: at("post", info("sem_post")), T1: at("wait", WOKE) }, sem: 1 },
+            { owner: null, th: { T3: at("unlock") } }
+          ],
+          say: "Wie vorhin: T3 zählt auf 3 und ruft einmal <code>sem_post</code> auf. <code>barrier_sem</code> wird 1, T1 wird geweckt." },
+        { motion: { label: "Dominoeffekt" }, seq: [
+            { who: "T1", tone: null, th: { T1: at("post2", info("holt die 1")) }, sem: 0 },
+            { th: { T1: at("post2", info("gibt sie weiter")), T2: at("wait", WOKE) }, sem: 1 },
+            { th: { T1: at("past", DONE) } },
+            { who: "T2", th: { T2: at("post2", info("holt die 1")) }, sem: 0 },
+            { th: { T2: at("post2", info("gibt sie weiter")) }, sem: 1 },
+            { th: { T2: at("past", DONE) } },
+            { who: "T3", th: { T3: at("wait") } },
+            { th: { T3: at("post2", info("holt die 1")) }, sem: 0 },
+            { th: { T3: at("post2", info("gibt sie weiter")) }, sem: 1 },
+            { th: { T3: at("past", DONE) } }
+          ],
+          say: "Jetzt läuft eine Kette: T1 kommt durch und ruft sofort <code>sem_post</code> auf. Das weckt T2. T2 kommt durch und gibt die 1 wieder weiter, und so kommt auch T3 durch. Wie Dominosteine." },
+        { patch: { who: null, note: { title: "barrier_sem endet bei 1", detail: "Der letzte Thread gibt die 1 auch weiter, obwohl keiner mehr wartet. Für eine einmalige Barriere ist das egal. Wiederverwenden müsste man sie erst zurücksetzen.", kind: "info" } },
+          say: "Alle drei sind durch. Kleiner Unterschied zu Lösung 1: <code>barrier_sem</code> steht am Ende auf <b>1</b>, weil auch der letzte Thread noch weitergibt. Für eine Barriere, die nur einmal benutzt wird, ist das egal." }
+      ]
+    },
+    {
+      title: "Merke",
+      scene: "summary",
+      initial: { scene: "summary", k: 0 },
+      intro: "Die drei Antworten zur Aufgabe. a): Der Mutex schützt <code>count</code>.",
+      steps: [
+        { patch: { k: 1 }, say: "b): Nur ein <code>sem_post</code> für N wartende Threads. Einer kommt durch, der Rest hängt." },
+        { patch: { k: 2 }, say: "c): Entweder N-mal <code>sem_post</code> in einer Schleife, oder jeder gibt nach <code>sem_wait</code> mit einem eigenen <code>sem_post</code> weiter." }
+      ]
+    }
+  ];
+
+  const merge = (s, p) => ({ ...s, ...p, th: p.th ? { ...s.th, ...p.th } : s.th });
+  const lesson = parts.map(part => {
+    let state = part.initial;
+    const frames = [{ say: part.intro, state }];
+    for (const step of part.steps) {
+      const mids = [];
+      for (const p of step.seq || []) { state = merge(state, p); mids.push(state); }
+      if (step.patch) state = merge(state, step.patch);
+      frames.push({ ...step, mids, state });
+    }
+    return { ...part, scene: part.scene || "lanes", frames };
+  });
+
+  function draw(part, state, instant = false, animate = false) {
+    if (instant) stage.classList.add("instant");
+    scenes.forEach(scene => reveal(scene, scene.dataset.scene === part.scene));
+    const scene = scenes.find(item => item.dataset.scene === part.scene);
+    if (part.scene === "lanes") renderLanes(state, animate);
+    else renderSteps(scene, state.k);
+    if (instant) {
+      void stage.offsetWidth;
+      stage.classList.remove("instant");
+    }
+  }
+
+  /* ---------- Engine ---------- */
+  let partIndex = 0;
+  let frameIndex = 0;
+  let playback = null;
+  const dots = lesson.map((part, index) => {
+    const dot = document.createElement("button");
+    dot.type = "button";
+    dot.className = "dot";
+    dot.textContent = index + 1;
+    dot.title = part.title;
+    dot.setAttribute("aria-label", "Teil " + (index + 1) + " · " + part.title);
+    dot.addEventListener("click", () => jump(index, 0));
+    $("dots").append(dot);
+    return dot;
+  });
+
+  function lastMotion() {
+    const { frames } = lesson[partIndex];
+    for (let index = frameIndex; index >= 0; index--) if (frames[index].motion) return index;
+    return -1;
+  }
+
+  function updateUI(textFrame) {
+    const part = lesson[partIndex];
+    const frame = part.frames[frameIndex];
+    const nextFrame = part.frames[frameIndex + 1];
+    const button = $("next");
+    $("title").textContent = part.title;
+    $("progress").textContent = `Teil ${partIndex + 1} / ${lesson.length} · Schritt ${frameIndex + 1} / ${part.frames.length}`;
+    $("caption").innerHTML = (textFrame || frame).say;
+    $("prev").disabled = partIndex === 0 && frameIndex === 0;
+    $("again").disabled = lastMotion() < 0;
+    button.disabled = !playback && !nextFrame && partIndex === lesson.length - 1;
+    button.classList.toggle("play", !playback && !!nextFrame?.motion);
+    button.textContent = playback ? "Animation läuft …" :
+      nextFrame?.motion ? nextFrame.motion.label + " →" :
+      !nextFrame && partIndex < lesson.length - 1 ? "Nächster Teil →" : "Weiter →";
+    dots.forEach((dot, index) => {
+      if (index === partIndex) dot.setAttribute("aria-current", "step");
+      else dot.removeAttribute("aria-current");
+    });
+  }
+
+  function stop() {
+    if (!playback) return;
+    playback.timers.forEach(clearTimeout);
+    playback = null;
+  }
+
+  function settle(instant = false, animate = false) {
+    stop();
+    const part = lesson[partIndex];
+    draw(part, part.frames[frameIndex].state, instant, animate);
+    updateUI();
+  }
+
+  const BEAT = 800;
+  function play(index, repeat = false) {
+    stop();
+    const part = lesson[partIndex];
+    const frame = part.frames[index];
+    const previous = part.frames[index - 1];
+    if (!repeat) frameIndex = index;
+    if (reduceMotion.matches) return settle(true);
+    playback = { timers: [] };
+    draw(part, previous.state, true);
+    updateUI(previous);
+    const later = (ms, fn) => playback.timers.push(setTimeout(fn, ms));
+    frame.mids.forEach((state, i) => later(250 + i * BEAT, () => draw(part, state, false, true)));
+    later(250 + frame.mids.length * BEAT + 450, () => settle(false, true));
+  }
+
+  function jump(part, frame, instant = false) {
+    stop();
+    partIndex = part;
+    frameIndex = frame;
+    settle(instant);
+  }
+
+  function next() {
+    if (playback) return settle(true);
+    const part = lesson[partIndex];
+    const upcoming = part.frames[frameIndex + 1];
+    if (upcoming?.motion) play(frameIndex + 1);
+    else if (upcoming) jump(partIndex, frameIndex + 1);
+    else if (partIndex < lesson.length - 1) jump(partIndex + 1, 0);
+  }
+
+  function prev() {
+    if (frameIndex > 0) jump(partIndex, frameIndex - 1, true);
+    else if (partIndex > 0) jump(partIndex - 1, lesson[partIndex - 1].frames.length - 1, true);
+  }
+
+  function again() {
+    const index = lastMotion();
+    if (index >= 0) play(index, true);
+  }
+
+  function fit() {
+    const box = $("stagebox");
+    const width = box.clientWidth;
+    const scale = (window.__mScale && window.__mScale(width, 400)) || Math.min(1, width / 1000, Math.max(.25, (innerHeight - 226) / 400));
+    stage.style.left = (width - scale * 1000) / 2 + "px";
+    stage.style.transform = `scale(${scale})`;
+    box.style.height = scale * 400 + "px";
+  }
+
+  $("next").addEventListener("click", next);
+  $("prev").addEventListener("click", prev);
+  $("reset").addEventListener("click", () => jump(partIndex, 0, true));
+  $("again").addEventListener("click", again);
+  document.addEventListener("keydown", event => {
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    const key = event.key.toLowerCase();
+    if (key === "arrowright" || key === " " || key === "pagedown") {
+      event.preventDefault();
+      if (!event.repeat) next();
+    } else if (key === "arrowleft" || key === "pageup") {
+      event.preventDefault();
+      if (!event.repeat) prev();
+    } else if (key === "r") {
+      jump(partIndex, 0, true);
+    } else if (key === "w" && !event.repeat) {
+      again();
+    }
+  });
+  window.addEventListener("resize", fit);
+  // Teil und Schritt zählen ab null; Schritt 0 ist das Ausgangsbild des Teils.
+  window.__go = (teil, schritt = 0) => {
+    if (!Number.isInteger(teil) || !lesson[teil] || !Number.isInteger(schritt)) return;
+    jump(teil, Math.max(0, Math.min(schritt, lesson[teil].frames.length - 1)), true);
+  };
+  fit();
+  jump(0, 0, true);
+})();
+</script>
+<script src="../start/z.js" defer></script>
+</body>
+</html>

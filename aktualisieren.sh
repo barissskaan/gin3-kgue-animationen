@@ -24,6 +24,10 @@ cp_ "KGÜ-05/KGÜ-5_Aufgabe-2.html"                 kgue-5/aufgabe-2.html
 cp_ "KGÜ-05/KGÜ-5_Aufgabe-3.html"                 kgue-5/aufgabe-3.html
 cp_ "KGÜ-06/KGÜ-6_Threads.html"                   kgue-6/threads.html
 cp_ "KGÜ-06/KGÜ-6_Race-Condition-Mutex.html"      kgue-6/mutex.html
+cp_ "KGÜ-07/KGÜ-7_Semaphore.html"                 kgue-7/semaphore.html
+cp_ "KGÜ-07/KGÜ-7_Deadlock.html"                  kgue-7/deadlock.html
+cp_ "KGÜ-07/KGÜ-7_Aufgabe-1_Barriere.html"        kgue-7/aufgabe-1.html
+cp_ "KGÜ-07/KGÜ-7_Aufgabe-3_Erzeuger-Verbraucher.html" kgue-7/aufgabe-3.html
 # Besuchszähler in jede Seite einbauen (läuft nur online, nicht im Zip)
 Z='<script src="../start/z.js" defer></script>'
 for f in kgue-*/*.html; do

@@ -1,0 +1,902 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="../start/mobil.css">
+<script src="../start/mobil.js"></script>
+<title>KGÜ 7 · Semaphore</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+:root {
+  color-scheme: light;
+  --bg: #fff; --fg: #16181d; --muted: #5d6370; --line: #c9ced8; --soft: #f1f2f5;
+  --yellow: #ffd400; --light-yellow: #fff1a8; --chip: #2b303b; --chip2: #4a5163; --chip-edge: #8a909c;
+  --t1: #2f5fb8; --t2: #7a4fd0; --t3: #1f7a6d; --t4: #c2581b;
+  --wait: #b45309; --wait-light: #fff5ec;
+  --red: #a52a21; --red-light: #fff0ed; --green: #2f6b1a; --green-light: #edf6e5;
+  --sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--fg); font: 18px/1.4 var(--sans); }
+.wrap { max-width: 1064px; margin: 0 auto; padding: 10px 16px; }
+.top { height: 26px; display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
+  border-bottom: 1px solid var(--line); color: var(--muted); font-size: 13px; font-weight: 600;
+  letter-spacing: .065em; text-transform: uppercase; }
+.top strong { color: var(--fg); }
+.top span { white-space: nowrap; }
+.stagebox { position: relative; margin: 8px 0 0; overflow: hidden; }
+.stage { position: absolute; top: 0; left: 0; width: 1000px; height: 400px; transform-origin: top left; }
+.scene { position: absolute; inset: 0; opacity: 0; visibility: hidden; transition: opacity .3s, visibility 0s .3s; }
+.scene.on { opacity: 1; visibility: visible; transition-delay: 0s; }
+.reveal { opacity: 0; visibility: hidden; transition: opacity .45s, visibility 0s .45s; }
+.reveal.on { opacity: 1; visibility: visible; transition-delay: 0s; }
+.instant *, .instant { animation: none !important; transition: none !important; }
+svg { display: block; }
+svg.icon { width: 27px; height: 27px; fill: none; stroke: currentColor; stroke-width: 2.4;
+  stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.definitions { position: absolute; width: 0; height: 0; overflow: hidden; }
+h2, h3, p, pre, ol, ul { margin: 0; }
+code, .mono { font-family: var(--mono); font-variant-ligatures: none; }
+.panel { border: 2px solid var(--fg); border-radius: 12px; background: #fff; }
+.label { color: var(--muted); font-size: 12.5px; font-weight: 600; letter-spacing: .075em; text-transform: uppercase; }
+
+/* ---------- Parkhaus ---------- */
+.lot { position: absolute; left: 0; top: 0; width: 640px; height: 400px; }
+.lot .bay { transition: opacity .5s; }
+.lot .bay.hide { opacity: 0; }
+.lot .shut { transition: opacity .5s; }
+.lot .shut.off { opacity: 0; }
+#boom { transform-origin: 296px 352px; transition: transform .55s cubic-bezier(.3,.7,.3,1); }
+#boom.open { transform: rotate(84deg); }
+.cars { position: absolute; left: 0; top: 0; width: 640px; height: 400px; pointer-events: none; }
+.car { position: absolute; left: 0; top: 0; width: 58px; height: 30px; }
+.car.gone { opacity: 0; visibility: hidden; }
+.car .body { position: absolute; inset: 0; }
+.car .body svg { width: 58px; height: 30px; overflow: visible; }
+.car .tag { position: absolute; inset: 0; display: grid; place-items: center; color: #fff;
+  font: 600 13px/1 var(--mono); text-shadow: 0 1px 2px rgba(0,0,0,.45); }
+.car .badge { position: absolute; left: 50%; top: -27px; transform: translateX(-50%); padding: 1px 9px; border-radius: 6px;
+  font: 600 13px/19px var(--sans); white-space: nowrap; opacity: 0; transition: opacity .3s; }
+.car.waiting .badge { opacity: 1; background: var(--wait); color: #fff; animation: blink 1.6s ease-in-out infinite; }
+.car.woke .badge { opacity: 1; background: var(--green); color: #fff; }
+@keyframes blink { 50% { box-shadow: 0 0 0 5px rgba(180,83,9,.25); } }
+
+.board { position: absolute; left: 146px; top: 140px; width: 122px; height: 118px; padding: 7px 8px 6px;
+  background: var(--fg); border: 3px solid var(--fg); border-radius: 10px; color: #fff; text-align: center;
+  box-shadow: inset 0 0 0 2px #3a3f4b; }
+.board .label { color: #c9ced8; font-size: 11.5px; letter-spacing: .06em; }
+.board .val { display: grid; place-items: center; height: 60px; margin-top: 4px; border-radius: 6px; background: #20242c;
+  font: 600 50px/1 var(--mono); color: var(--yellow); }
+.board .val.lockv { font: 600 19px/1 var(--sans); color: #fff; display: flex; align-items: center; justify-content: center; gap: 6px; }
+.board .val.lockv svg { width: 24px; height: 24px; }
+.board .sub { margin-top: 4px; font-size: 13px; color: #c9ced8; }
+.board.zero .val { color: #ff8a7a; }
+.pole { position: absolute; left: 204px; top: 258px; width: 6px; height: 34px; background: var(--fg); }
+
+.t2box { position: absolute; left: 12px; top: 156px; width: 104px; height: 86px; padding: 8px 10px;
+  border: 2px solid var(--t2); border-radius: 10px; background: #f1eafc; }
+.t2box b { display: block; color: var(--t2); font-size: 16px; }
+.t2box small { display: block; font-size: 12px; line-height: 1.3; }
+.t2arrow { position: absolute; left: 117px; top: 186px; width: 26px; height: 24px; }
+
+.note { position: absolute; left: 12px; top: 14px; width: 278px; height: 112px; padding: 9px 12px;
+  border: 2px solid var(--red); border-radius: 10px; background: var(--red-light); color: var(--red); }
+.note.good { border-color: var(--green); background: var(--green-light); color: var(--green); }
+.note.info { border-color: var(--fg); background: var(--light-yellow); color: var(--fg); }
+.note strong { display: block; font-size: 21px; line-height: 1.2; }
+.note span { display: block; margin-top: 3px; font-size: 14.5px; line-height: 1.3; }
+
+.side { position: absolute; left: 660px; top: 12px; width: 320px; height: 376px; display: flex; flex-direction: column; gap: 10px; }
+.side h3 { background: var(--soft); border-bottom: 1px solid var(--line); padding: 6px 12px; font-size: 13px; font-weight: 600; color: var(--muted);
+  border-radius: 10px 10px 0 0; }
+.codep ol { list-style: none; padding: 7px 7px 8px; display: grid; gap: 2px; }
+.codep li { display: flex; align-items: center; gap: 8px; height: 23px; padding: 0 8px; border-radius: 5px;
+  border-left: 3px solid transparent; font: 14px/1 var(--mono); white-space: nowrap; transition: background .25s; }
+.codep li em { margin-left: auto; font: 400 12.5px var(--sans); color: var(--muted); }
+.codep li.sub { height: 17px; font: 600 11.5px/1 var(--sans); letter-spacing: .07em; text-transform: uppercase; color: var(--muted); padding-top: 4px; }
+.codep li.sub.t1c { color: var(--t1); } .codep li.sub.t2c { color: var(--t2); }
+.codep li.crit { border-left-color: var(--yellow); border-radius: 0 5px 5px 0; }
+.codep li.active { background: var(--light-yellow); font-weight: 600; }
+.codep li.active em { color: var(--fg); }
+.codep li.active.w { background: #fde3c8; color: #7c2d12; }
+.car .ring { position: absolute; inset: -6px; border-radius: 13px; border: 3px solid transparent; opacity: 0; transition: opacity .25s; }
+.car.caller .ring { opacity: 1; border-color: var(--yellow); box-shadow: 0 0 0 1.5px #0d0f13, 0 0 12px rgba(255,212,0,.55); }
+.car.caller.cw .ring { border-color: #f08a24; box-shadow: 0 0 0 1.5px #0d0f13, 0 0 12px rgba(240,138,36,.55); }
+.t2box.caller { box-shadow: 0 0 0 3px var(--yellow), 0 0 0 4.5px #0d0f13; }
+.callfx { position: absolute; left: 0; top: 0; width: 1000px; height: 400px; pointer-events: none; overflow: visible;
+  opacity: 0; transition: opacity .3s; }
+.callfx.on { opacity: 1; }
+.callfx .under { fill: none; stroke: #0d0f13; stroke-width: 6; stroke-linecap: round; opacity: .85; }
+.callfx .line { fill: none; stroke: var(--yellow); stroke-width: 3; stroke-dasharray: 9 6; stroke-linecap: round;
+  animation: march 1s linear infinite; }
+.callfx.cw .line { stroke: #f08a24; }
+.callfx .head { fill: var(--yellow); stroke: #0d0f13; stroke-width: 1.5; stroke-linejoin: round; }
+.callfx.cw .head { fill: #f08a24; }
+@keyframes march { to { stroke-dashoffset: -15; } }
+.rulep { flex: 1; min-height: 0; }
+.rulep .blk { padding: 5px 10px 3px; }
+.rulep .blk + .blk { border-top: 1px solid var(--line); }
+.rulep .bh { display: flex; align-items: baseline; gap: 8px; margin-bottom: 2px; white-space: nowrap; }
+.rulep .bh code { font-size: 14px; font-weight: 600; }
+.rulep .bh em { margin-left: auto; font: 400 12.5px var(--sans); color: var(--muted); }
+.rulep .row { display: grid; grid-template-columns: var(--rc, 142px) 1fr; gap: 8px; align-items: center; min-height: 23px; padding: 1px 8px;
+  border-radius: 6px; font-size: 14.5px; line-height: 1.25; transition: background .25s, color .25s; }
+.rulep .row b { font-weight: 600; }
+.rulep .row.active { background: var(--light-yellow); }
+.rulep .row.active.w { background: #fde3c8; color: #7c2d12; }
+
+/* ---------- Code-Szene ---------- */
+.editor { overflow: hidden; }
+.editor h3 { background: var(--soft); border-bottom: 1px solid var(--line); padding: 5px 13px; font-size: 13.5px; font-weight: 600; color: var(--muted); }
+.editor pre { padding: 7px 7px; font-size: 13px; line-height: 18px; }
+.editor code > span { display: block; height: 18px; padding: 0 6px; border-radius: 4px; white-space: pre; transition: background .3s; }
+.editor code > span.active { background: var(--light-yellow); }
+.editor code i { font-style: normal; color: var(--muted); }
+.cs .editor { position: absolute; left: 20px; top: 12px; width: 566px; }
+.cards { position: absolute; left: 602px; top: 12px; width: 378px; height: 376px; display: grid; grid-template-rows: repeat(4, 1fr); gap: 9px; }
+.fcard { border: 2px solid var(--fg); border-radius: 10px; padding: 8px 12px; background: #fff; transition: background .3s, opacity .45s, visibility 0s .45s; }
+.fcard.current { background: var(--light-yellow); }
+.fcard > code { display: block; font-size: 15px; font-weight: 600; }
+.fcard p { font-size: 14.5px; line-height: 1.3; margin-top: 4px; }
+
+/* ---------- Merke ---------- */
+.summary { display: grid; gap: 12px; padding: 14px 20px; }
+.rule { height: 116px; display: grid; grid-template-columns: 48px 1fr; align-items: center; gap: 16px; padding: 10px 20px; }
+.rule .icon { width: 40px; height: 40px; }
+.rule h2 { font-size: 22px; }
+.rule p { font-size: 17.5px; line-height: 1.35; }
+.rule p code { font-size: 16px; }
+.rule.first { background: var(--light-yellow); }
+
+/* ---------- Text und Steuerung ---------- */
+.cap { margin-top: 8px; min-height: 116px; }
+.cap h1 { margin: 0 0 3px; font-size: 23px; line-height: 1.2; font-weight: 600; }
+.cap p { font-size: 20px; line-height: 1.36; }
+.cap code { background: var(--soft); border-radius: 4px; padding: 0 4px; font-size: .88em; }
+.controls { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+button { font: 600 16px/1.3 var(--sans); cursor: pointer; border: 1.5px solid var(--fg); border-radius: 8px;
+  background: #fff; color: var(--fg); padding: 6px 13px; }
+button:hover:not(:disabled) { box-shadow: inset 0 0 0 1px currentColor; }
+button:disabled { opacity: .35; cursor: default; }
+button:focus-visible { outline: 3px solid var(--t1); outline-offset: 2px; }
+.dots { display: flex; flex-wrap: wrap; gap: 5px; }
+.dot { width: 30px; height: 30px; padding: 0; border-radius: 50%; border-color: var(--line); font: 600 14px var(--mono); }
+.dot[aria-current="step"] { background: var(--fg); color: #fff; border-color: var(--fg); }
+#next { min-width: 210px; background: var(--fg); color: #fff; margin-left: auto; }
+#next.play { background: var(--yellow); color: var(--fg); }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+}
+</style>
+</head>
+<body>
+<svg class="definitions" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <defs>
+    <symbol id="i-closed" viewBox="0 0 32 32"><rect x="6" y="14" width="20" height="14" rx="3"/><path d="M10 14V9a6 6 0 0 1 12 0v5m-6 5v4"/></symbol>
+    <symbol id="i-open" viewBox="0 0 32 32"><rect x="6" y="14" width="20" height="14" rx="3"/><path d="M10 14V9a6 6 0 0 1 12 0m-6 10v4"/></symbol>
+    <symbol id="i-count" viewBox="0 0 32 32"><rect x="5" y="6" width="22" height="20" rx="3"/><path d="M12 12h3v9m-3 0h6"/></symbol>
+    <symbol id="i-swap" viewBox="0 0 32 32"><path d="M6 11h18m-5-5 5 5-5 5M26 21H8m5-5-5 5 5 5"/></symbol>
+    <symbol id="i-signal" viewBox="0 0 32 32"><path d="M16 27V15m0 0a4 4 0 1 0 0-.1M9 8a10 10 0 0 0 0 14m14-14a10 10 0 0 1 0 14"/></symbol>
+    <pattern id="stripes" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="12" height="12" fill="#3a3f4b"/><rect width="6" height="12" fill="#b45309"/>
+    </pattern>
+    <pattern id="boomstripe" width="6" height="16" patternUnits="userSpaceOnUse">
+      <rect width="6" height="16" fill="#fff"/><rect width="6" height="8" fill="#d23b2f"/>
+    </pattern>
+  </defs>
+</svg>
+
+<main class="wrap">
+  <header class="top">
+    <span><strong>KGÜ 7</strong> · Semaphore</span>
+    <span id="progress"></span>
+  </header>
+
+  <div class="stagebox" id="stagebox">
+    <div class="stage" id="stage">
+
+      <!-- Parkhaus -->
+      <section class="scene park" data-scene="park" aria-label="Das Parkhaus">
+        <svg class="lot" viewBox="0 0 640 400" aria-hidden="true">
+          <text x="8" y="284" font-family="IBM Plex Sans, sans-serif" font-size="13" font-weight="600" fill="#5d6370" letter-spacing="1">EINFAHRT</text>
+          <rect x="0" y="292" width="320" height="56" fill="#2b303b"/>
+          <path d="M0 294.5H306M0 345.5H306" stroke="#8a909c" stroke-width="1.5"/>
+          <path d="M8 320H290" stroke="#c9ced8" stroke-width="2" stroke-dasharray="14 12"/>
+          <rect x="306" y="10" width="334" height="380" rx="14" fill="#2b303b"/>
+          <path d="M306 292V24Q306 10 320 10H640M640 50V376Q640 390 626 390H320Q306 390 306 376V348" fill="none" stroke="#16181d" stroke-width="4"/>
+          <text x="330" y="34" font-family="IBM Plex Sans, sans-serif" font-size="12" font-weight="600" fill="#8a909c" letter-spacing="1">AUSFAHRT</text>
+          <path d="M404 30h22m-6-5 6 5-6 5" fill="none" stroke="#8a909c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          <g fill="none" stroke="#5d6370" stroke-width="2" stroke-dasharray="6 8"><path d="M320 50H626"/></g>
+          <g id="bay0" class="bay">
+            <path d="M335 56V176M425 56V176" stroke="#fff" stroke-width="3"/>
+            <text x="380" y="198" text-anchor="middle" font-family="IBM Plex Sans, sans-serif" font-size="13" font-weight="600" fill="#c9ced8">Platz 1</text>
+            <g id="shut0" class="shut off">
+              <rect x="338" y="58" width="84" height="116" fill="url(#stripes)" opacity=".9"/>
+              <rect x="349" y="104" width="62" height="24" rx="5" fill="#16181d"/>
+              <text x="380" y="121" text-anchor="middle" font-family="IBM Plex Sans, sans-serif" font-size="12.5" font-weight="600" fill="#fff">gesperrt</text>
+            </g>
+          </g>
+          <g id="bay1" class="bay">
+            <path d="M515 56V176" stroke="#fff" stroke-width="3"/>
+            <text x="470" y="198" text-anchor="middle" font-family="IBM Plex Sans, sans-serif" font-size="13" font-weight="600" fill="#c9ced8">Platz 2</text>
+          </g>
+          <g id="bay2" class="bay">
+            <path d="M605 56V176" stroke="#fff" stroke-width="3"/>
+            <text x="560" y="198" text-anchor="middle" font-family="IBM Plex Sans, sans-serif" font-size="13" font-weight="600" fill="#c9ced8">Platz 3</text>
+          </g>
+          <circle cx="296" cy="352" r="7" fill="#16181d"/>
+          <rect id="boom" x="292.5" y="292" width="7" height="60" rx="2" fill="url(#boomstripe)" stroke="#16181d" stroke-width="1.5"/>
+          <circle cx="296" cy="352" r="4" fill="#5d6370"/>
+        </svg>
+        <div class="pole" aria-hidden="true"></div>
+        <div class="board" id="board">
+          <p class="label" id="board-label">Semaphore s</p>
+          <div class="val" id="board-val">3</div>
+          <p class="sub" id="board-sub">frei</p>
+        </div>
+        <div class="t2box reveal" id="t2box"><b>Thread 2</b><small>arbeitet, dann<br><code>sem_post(&amp;s)</code></small></div>
+        <svg class="t2arrow reveal" id="t2arrow" viewBox="0 0 26 24" aria-hidden="true"><path d="M2 12h20m-6-6 6 6-6 6" fill="none" stroke="#7a4fd0" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <div class="note reveal" id="note"><strong></strong><span></span></div>
+        <div class="cars" id="cars"></div>
+        <div class="side">
+          <div class="panel codep"><h3 id="code-title">Code jedes Threads</h3><ol id="code"></ol></div>
+          <div class="panel rulep" id="rules"></div>
+        </div>
+        <svg class="callfx" id="callfx" viewBox="0 0 1000 400" aria-hidden="true">
+          <path class="under" id="call-under"/><path class="line" id="call-line"/><path class="head" id="call-head"/>
+          <path class="under" id="call-under2"/><path class="line" id="call-line2"/><path class="head" id="call-head2"/>
+        </svg>
+      </section>
+
+      <!-- Semaphore in C -->
+      <section class="scene cs" data-scene="cs" aria-label="Die Semaphore in C">
+        <div class="panel editor">
+          <h3>parkhaus.c</h3>
+          <pre><code><span data-line="inc">#include &lt;semaphore.h&gt;</span><span data-line="decl">sem_t s;                      <i>// die Anzeige</i></span><span> </span><span>void* fahrer(void* arg) {</span><span data-line="wait">    sem_wait(&amp;s);             <i>// einfahren</i></span><span data-line="park">    parken();                 <i>// höchstens 3 gleichzeitig</i></span><span data-line="post">    sem_post(&amp;s);             <i>// ausfahren</i></span><span>    return NULL;</span><span>}</span><span> </span><span>int main() {</span><span data-line="create">    pthread_t t[4];</span><span data-line="init">    sem_init(&amp;s, 0, 3);       <i>// Startwert 3</i></span><span data-line="create">    for (int i = 0; i &lt; 4; i++)</span><span data-line="create">        pthread_create(&amp;t[i], NULL, fahrer, NULL);</span><span data-line="create">    for (int i = 0; i &lt; 4; i++)</span><span data-line="create">        pthread_join(t[i], NULL);</span><span data-line="destroy">    sem_destroy(&amp;s);</span><span>}</span></code></pre>
+        </div>
+        <div class="cards">
+          <div class="fcard reveal" data-card="init"><code>sem_init(&amp;s, 0, 3)</code><p>Richtet <code>s</code> ein. <b>0</b>: nur die Threads dieses Prozesses teilen sie. <b>3</b>: Startwert des Zählers.</p></div>
+          <div class="fcard reveal" data-card="wait"><code>sem_wait(&amp;s)</code><p>Zähler größer als 0: minus 1, weiter.<br>Zähler gleich 0: warten.</p></div>
+          <div class="fcard reveal" data-card="post"><code>sem_post(&amp;s)</code><p>Zähler plus 1. Wartet ein Thread, wird er geweckt.</p></div>
+          <div class="fcard reveal" data-card="destroy"><code>sem_destroy(&amp;s)</code><p>Räumt die Semaphore auf, wenn alle Threads fertig sind.</p></div>
+        </div>
+      </section>
+
+      <!-- Merke -->
+      <section class="scene summary" data-scene="summary" aria-label="Merke">
+        <div class="panel rule first"><svg class="icon" aria-hidden="true"><use href="#i-count"/></svg>
+          <div><h2>Eine Semaphore ist ein Zähler</h2><p>Er zeigt, wie viele Threads noch in den Abschnitt dürfen. Den Startwert legt <code>sem_init</code> fest.</p></div></div>
+        <div class="panel rule reveal" data-from="1"><svg class="icon" aria-hidden="true"><use href="#i-swap"/></svg>
+          <div><h2>sem_wait und sem_post</h2><p><code>sem_wait</code>: Zähler größer als 0, dann minus 1, sonst warten. <code>sem_post</code>: plus 1, ein wartender Thread wird geweckt.</p></div></div>
+        <div class="panel rule reveal" data-from="2"><svg class="icon" aria-hidden="true"><use href="#i-signal"/></svg>
+          <div><h2>Mutex oder Semaphore</h2><p>Mutex: genau ein Thread, und nur der Besitzer schließt auf. Semaphore: beliebig viele, jeder darf <code>sem_post</code> aufrufen. Mit Startwert 0 ist sie ein Signal.</p></div></div>
+      </section>
+    </div>
+  </div>
+
+  <div class="cap" aria-live="polite" aria-atomic="true">
+    <h1 id="title"></h1>
+    <p id="caption"></p>
+  </div>
+  <nav class="controls ctl" aria-label="Steuerung">
+    <button id="prev" type="button" title="Zurück (linke Pfeiltaste)" aria-label="Zurück">←</button>
+    <div class="dots" id="dots" role="group" aria-label="Teile"></div>
+    <button id="reset" type="button" title="Teil neu (R)" aria-label="Teil neu">↺</button>
+    <button id="again" type="button" title="Letzte Animation wiederholen (W)">Nochmal</button>
+    <button id="pause" type="button" title="Animation anhalten / fortsetzen (P)" aria-pressed="false">Pause</button>
+    <button id="next" type="button" title="Weiter (rechte Pfeiltaste oder Leertaste)">Weiter →</button>
+  </nav>
+</main>
+
+<script>
+/* Pause: hält Timer und alle laufenden Animationen an (Taste P). Jede andere Bedienung setzt zuerst fort. */
+(() => {
+  const nativeSet = window.setTimeout.bind(window);
+  const nativeClear = window.clearTimeout.bind(window);
+  const timers = new Map();
+  let nextId = 1, paused = false, frozen = [];
+  window.setTimeout = (fn, ms = 0, ...args) => {
+    const id = nextId++;
+    const t = { run: () => { timers.delete(id); fn(...args); }, left: Math.max(0, ms), due: 0, h: null };
+    timers.set(id, t);
+    if (!paused) { t.due = performance.now() + t.left; t.h = nativeSet(t.run, t.left); }
+    return id;
+  };
+  window.clearTimeout = id => {
+    const t = timers.get(id);
+    if (t) { nativeClear(t.h); timers.delete(id); } else nativeClear(id);
+  };
+  function button() { return document.getElementById("pause"); }
+  function show() {
+    const b = button(); if (!b) return;
+    b.textContent = paused ? "Fortsetzen" : "Pause";
+    b.classList.toggle("paused", paused);
+    b.setAttribute("aria-pressed", String(paused));
+  }
+  function pause() {
+    if (paused) return;
+    paused = true;
+    const now = performance.now();
+    for (const t of timers.values()) { nativeClear(t.h); t.left = Math.max(0, t.due - now); }
+    frozen = document.getAnimations().filter(a => a.playState === "running");
+    frozen.forEach(a => a.pause());
+    show();
+  }
+  function resume() {
+    if (!paused) return;
+    paused = false;
+    frozen.forEach(a => { try { a.play(); } catch (e) {} });
+    frozen = [];
+    const now = performance.now();
+    for (const t of timers.values()) { t.due = now + t.left; t.h = nativeSet(t.run, t.left); }
+    show();
+  }
+  const toggle = () => (paused ? resume() : pause());
+  document.addEventListener("keydown", e => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key.toLowerCase() === "p") { if (!e.repeat) toggle(); e.preventDefault(); e.stopImmediatePropagation(); return; }
+    resume();
+  }, true);
+  document.addEventListener("click", e => {
+    const b = button();
+    if (b && b.contains(e.target)) { toggle(); return; }
+    if (e.target.closest("button")) resume();
+  }, true);
+  document.addEventListener("DOMContentLoaded", show);
+})();
+</script>
+<style>
+#pause.paused { background: var(--yellow, #ffd400); border-color: var(--fg, #111); }
+</style>
+<script>
+(() => {
+  "use strict";
+
+  const $ = id => document.getElementById(id);
+  const stage = $("stage");
+  const scenes = [...stage.querySelectorAll("[data-scene]")];
+  const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
+
+  /* ---------- Autos ---------- */
+  const COLORS = { T1: "#2f5fb8", T2: "#7a4fd0", T3: "#1f7a6d", T4: "#c2581b" };
+  const BAYX = [380, 470, 560];
+  const SPOT = {
+    q0: { x: 252, y: 320, r: 0 }, q1: { x: 182, y: 320, r: 0 }, q2: { x: 112, y: 320, r: 0 }, q3: { x: 42, y: 320, r: 0 },
+    b0: { x: 380, y: 116, r: -90 }, b1: { x: 470, y: 116, r: -90 }, b2: { x: 560, y: 116, r: -90 }
+  };
+  const cars = {};
+  for (const id of Object.keys(COLORS)) {
+    const node = document.createElement("div");
+    node.className = "car gone";
+    node.innerHTML = `<div class="body"><div class="ring"></div><svg viewBox="0 0 58 30" aria-hidden="true">
+        <rect x="9" y="0" width="11" height="5" rx="1.5" fill="#0d0f13"/><rect x="39" y="0" width="11" height="5" rx="1.5" fill="#0d0f13"/>
+        <rect x="9" y="25" width="11" height="5" rx="1.5" fill="#0d0f13"/><rect x="39" y="25" width="11" height="5" rx="1.5" fill="#0d0f13"/>
+        <rect x="1" y="3" width="56" height="24" rx="8" fill="${COLORS[id]}" stroke="#0d0f13" stroke-width="1.5"/>
+        <rect x="36" y="6.5" width="9" height="17" rx="3" fill="#cfe0f3" opacity=".9"/>
+        <rect x="7" y="7.5" width="6" height="15" rx="2" fill="#cfe0f3" opacity=".65"/>
+        <rect x="53.5" y="6" width="3" height="5" rx="1" fill="#ffd400"/><rect x="53.5" y="19" width="3" height="5" rx="1" fill="#ffd400"/>
+      </svg></div><div class="tag">${id}</div><div class="badge"></div>`;
+    $("cars").append(node);
+    cars[id] = { node, body: node.querySelector(".body"), badge: node.querySelector(".badge") };
+  }
+  const tr = p => `translate(${p.x - 29}px, ${p.y - 15}px)`;
+  const rot = p => `rotate(${p.r}deg)`;
+
+  function enterPath(bay) {
+    const bx = BAYX[bay];
+    return [SPOT.q0, { x: bx - 48, y: 320, r: 0 }, { x: bx - 13, y: 303, r: -45 }, { x: bx, y: 268, r: -90 }, SPOT["b" + bay]];
+  }
+  function exitPath(bay) {
+    const bx = BAYX[bay];
+    return [SPOT["b" + bay], { x: bx, y: 62, r: -90 }, { x: bx + 13, y: 38, r: -45 }, { x: bx + 42, y: 30, r: 0 },
+      { x: 612, y: 30, r: 0 }, { x: 668, y: 30, r: 0, o: 0 }];
+  }
+
+  /* ---------- Code und Regeln rechts ---------- */
+  const CODE = {
+    mutex: { title: "Code jedes Threads", lines: [
+      { k: "lock", t: "pthread_mutex_lock(&amp;m);", h: "einfahren" },
+      { k: "park", t: "parken();", h: "kritischer Abschnitt", crit: true },
+      { k: "unlock", t: "pthread_mutex_unlock(&amp;m);", h: "ausfahren" }] },
+    sem: { title: "Code jedes Threads", lines: [
+      { k: "wait", t: "sem_wait(&amp;s);", h: "einfahren" },
+      { k: "park", t: "parken();", h: "höchstens 3 gleichzeitig", crit: true },
+      { k: "post", t: "sem_post(&amp;s);", h: "ausfahren" }] },
+    signal: { title: "Zwei Threads, eine Semaphore", lines: [
+      { k: "init0", t: "sem_init(&amp;s, 0, 0);", h: "Startwert 0" },
+      { sub: "Thread 1 (Auto T1)", c: "t1c" },
+      { k: "w1", t: "sem_wait(&amp;s);", h: "auf Signal warten" },
+      { k: "park1", t: "parken();", h: "" },
+      { sub: "Thread 2", c: "t2c" },
+      { k: "work2", t: "daten_laden();", h: "arbeitet" },
+      { k: "p2", t: "sem_post(&amp;s);", h: "Signal geben" }] }
+  };
+  const RULES = {
+    mutex: [
+      { code: "pthread_mutex_lock(&amp;m)", rows: [
+        { k: "l-ok", a: "wenn frei", b: "→ abschließen, weiter" },
+        { k: "l-wait", a: "wenn belegt", b: "→ warten", w: true }] },
+      { code: "pthread_mutex_unlock(&amp;m)", rows: [
+        { k: "u", a: "immer", b: "→ aufschließen" }] }],
+    sem: [
+      { code: "sem_wait(&amp;s)", rows: [
+        { k: "w-ok", a: "wenn Zähler &gt; 0", b: "→ <b>minus 1</b>, weiter" },
+        { k: "w-wait", a: "wenn Zähler = 0", b: "→ <b>warten</b>", w: true }] },
+      { code: "sem_post(&amp;s)", rows: [
+        { k: "p-up", a: "immer", b: "→ Zähler <b>plus 1</b>" },
+        { k: "p-wake", a: "wenn jemand wartet", b: "→ einen <b>wecken</b>" }] }]
+  };
+
+  const WAIT_RULES = ["l-wait", "w-wait"];
+  const waitTone = state => [].concat(state.rule || []).some(k => WAIT_RULES.includes(k));
+  let callHidden = false;
+
+  // Wer ruft gerade die markierte Funktion auf? Rahmen um das Auto und ein Pfeil zur Codezeile.
+  function drawCall(state) {
+    const fx = $("callfx");
+    const who = state.rule ? state.who : null;
+    const tone = waitTone(state);
+    for (const [id, car] of Object.entries(cars)) {
+      car.node.classList.toggle("caller", who === id);
+      car.node.classList.toggle("cw", who === id && tone);
+    }
+    $("t2box").classList.toggle("caller", who === "t2box");
+    fx.classList.toggle("cw", tone);
+    const line = $("code").querySelector("li.active");
+    const box = fx.getBoundingClientRect();
+    const scale = box.width / 1000;
+    let from = null;
+    if (who === "t2box") from = { x: 64, y: 152, up: true };
+    else if (who && state.cars[who]) {
+      const p = SPOT[state.cars[who]];
+      from = p.r ? { x: p.x + 20, y: p.y - 8 } : { x: p.x + 33, y: p.y - 6 };
+    }
+    if (callHidden || !from || !line || !scale) { fx.classList.remove("on"); return; }
+    const lr = line.getBoundingClientRect();
+    const to = { x: (lr.left - box.left) / scale - 4, y: (lr.top + lr.height / 2 - box.top) / scale };
+    const dx = Math.max(60, (to.x - from.x) * .5);
+    // Thread 2 links: erst nach oben, damit der Pfeil nicht über die Anzeige läuft.
+    const c1 = from.up ? { x: from.x, y: 20 } : { x: from.x + dx, y: from.y };
+    const c2 = { x: to.x - dx, y: to.y };
+    const d = `M${from.x},${from.y} C${c1.x},${c1.y} ${c2.x},${c2.y} ${to.x - 10},${to.y}`;
+    $("call-under").setAttribute("d", d);
+    $("call-line").setAttribute("d", d);
+    $("call-head").setAttribute("d", `M${to.x},${to.y} l-13,-7 v14 z`);
+    // Zweiter Pfeil rechts: von der Codezeile zur Regel, die gerade gilt ("was die Funktion intern macht").
+    const row = $("rules").querySelector(".row.active");
+    let d2 = "", h2 = "";
+    if (row) {
+      const rr = row.getBoundingClientRect();
+      const y1 = to.y;
+      const y2 = (rr.top + rr.height / 2 - box.top) / scale;
+      const x0 = (lr.right - box.left) / scale + 9;
+      d2 = `M${x0},${y1} C${x0 + 19},${y1} ${x0 + 19},${y2} ${x0 + 12},${y2}`;
+      h2 = `M${x0},${y2} l13,-7 v14 z`;
+    }
+    $("call-under2").setAttribute("d", d2);
+    $("call-line2").setAttribute("d", d2);
+    $("call-head2").setAttribute("d", h2);
+    fx.classList.add("on");
+  }
+
+  function renderSide(state) {
+    const code = CODE[state.code];
+    $("code-title").textContent = code.title;
+    $("code").innerHTML = code.lines.map(line => line.sub
+      ? `<li class="sub ${line.c}">${line.sub}</li>`
+      : `<li class="${line.crit ? "crit" : ""}${line.k === state.hl ? " active" + (waitTone(state) ? " w" : "") : ""}"><span>${line.t}</span><em>${line.h}</em></li>`).join("");
+    const rules = RULES[state.code === "mutex" ? "mutex" : "sem"];
+    const on = [].concat(state.rule || []);
+    $("rules").style.setProperty("--rc", state.code === "mutex" ? "100px" : "142px");
+    $("rules").innerHTML = rules.map(block => `<div class="blk"><div class="bh"><code>${block.code}</code><em>macht intern:</em></div>${block.rows.map(row =>
+      `<div class="row${on.includes(row.k) ? " active" : ""}${row.w ? " w" : ""}"><span>${row.a}</span><span>${row.b}</span></div>`).join("")}</div>`).join("");
+  }
+
+  function renderBoard(state) {
+    const board = $("board");
+    const val = $("board-val");
+    if (state.mode === "mutex") {
+      $("board-label").textContent = "Mutex m";
+      val.className = "val lockv";
+      val.innerHTML = state.owner
+        ? `<svg class="icon" aria-hidden="true"><use href="#i-closed"/></svg><span style="color:${COLORS[state.owner]};background:#fff;border-radius:5px;padding:0 6px">${state.owner}</span>`
+        : `<svg class="icon" aria-hidden="true"><use href="#i-open"/></svg><span>frei</span>`;
+      $("board-sub").textContent = state.owner ? "abgeschlossen" : "offen";
+      board.classList.remove("zero");
+    } else {
+      $("board-label").textContent = "Semaphore s";
+      val.className = "val";
+      val.textContent = state.count;
+      $("board-sub").textContent = state.count === 1 ? "Platz frei" : "Plätze frei";
+      board.classList.toggle("zero", state.count === 0);
+    }
+  }
+
+  function reveal(node, visible) {
+    node.classList.toggle("on", visible);
+    node.setAttribute("aria-hidden", String(!visible));
+  }
+
+  function renderPark(state) {
+    renderBoard(state);
+    renderSide(state);
+    $("bay1").classList.toggle("hide", state.bays < 3);
+    $("bay2").classList.toggle("hide", state.bays < 3);
+    $("shut0").classList.toggle("off", !state.shut);
+    $("boom").classList.toggle("open", !!state.gate);
+    reveal($("t2box"), state.code === "signal");
+    reveal($("t2arrow"), state.code === "signal");
+    for (const [id, car] of Object.entries(cars)) {
+      const spot = state.cars[id];
+      car.node.classList.toggle("gone", !spot);
+      if (spot) {
+        car.node.style.transform = tr(SPOT[spot]);
+        car.body.style.transform = rot(SPOT[spot]);
+      }
+      car.node.classList.toggle("waiting", state.waiting === id);
+      car.node.classList.toggle("woke", state.woke === id);
+      car.badge.textContent = state.waiting === id ? "wartet" : state.woke === id ? "geweckt" : "";
+    }
+    drawCall(state);
+    const note = $("note");
+    reveal(note, !!state.note);
+    if (state.note) {
+      note.className = "note reveal on " + (state.note.kind || "");
+      note.querySelector("strong").textContent = state.note.title;
+      note.querySelector("span").textContent = state.note.detail;
+    }
+  }
+
+  /* ---------- Code-Szene ---------- */
+  const csLines = [...document.querySelectorAll(".cs [data-line]")];
+  const csCards = [...document.querySelectorAll(".cs [data-card]")];
+  const CARD_AT = { init: 2, wait: 3, post: 4, destroy: 6 };
+  function renderCs(state) {
+    csLines.forEach(line => line.classList.toggle("active", line.dataset.line === state.line));
+    csCards.forEach(card => {
+      const at = CARD_AT[card.dataset.card];
+      reveal(card, state.k >= at);
+      card.classList.toggle("current", state.k === at);
+    });
+  }
+
+  function renderSteps(scene, k) {
+    scene.querySelectorAll("[data-from]").forEach(node => reveal(node, k >= +node.dataset.from));
+  }
+
+  /* ---------- Inhalt ---------- */
+  const QUEUE4 = { T1: "q0", T2: "q1", T3: "q2", T4: "q3" };
+  const base = { mode: "sem", bays: 3, count: 3, owner: null, cars: {}, waiting: null, woke: null, gate: false,
+    shut: false, code: "sem", hl: null, rule: null, note: null, who: null };
+  const go = label => ({ label });
+
+  const parts = [
+    {
+      title: "Erinnerung: der Mutex",
+      scene: "park",
+      initial: { ...base, mode: "mutex", bays: 1, code: "mutex", cars: { T1: "q0", T2: "q1" } },
+      intro: "Erinnerung an KGÜ 6: Ein Mutex ist ein Schloss vor dem kritischen Abschnitt. Stell dir ein Parkhaus mit <b>einem</b> Platz vor: Jedes Auto ist ein Thread, die Schranke ist der Mutex.",
+      steps: [
+        { motion: go("T1: lock"), patch: { who: "T1", owner: "T1", cars: { T1: "b0", T2: "q0" }, hl: "lock", rule: "l-ok" },
+          say: "T1 ruft <code>pthread_mutex_lock</code> auf. Der Mutex ist frei, also gehört er jetzt T1. Die Schranke geht auf, T1 parkt, und T2 rückt vor." },
+        { motion: go("T2: lock"), patch: { who: "T2", waiting: "T2", hl: "lock", rule: "l-wait" },
+          say: "T2 ruft auch <code>lock</code> auf. Der Mutex gehört T1, also wartet T2 an der Schranke." },
+        { patch: { bays: 3, hl: null, rule: null, note: { title: "2 Plätze frei", detail: "Trotzdem wartet T2, weil der Mutex nur einen reinlässt." } },
+          say: "Jetzt hat das Parkhaus <b>3 Plätze</b>, zum Beispiel 3 Drucker, die gleichzeitig drucken können. Mit dem Mutex darf trotzdem nur ein Auto rein: T2 wartet, obwohl 2 Plätze frei sind." },
+        { patch: { mode: "sem", count: 3, owner: null, cars: {}, waiting: null, code: "sem", note: { title: "Idee: zählen", detail: "Statt eines Schlosses eine Anzeige: Wie viele Plätze sind noch frei?", kind: "info" } },
+          say: "Ein Schloss reicht hier nicht. Wir brauchen eine Anzeige, die <b>zählt</b>, wie viele Plätze noch frei sind. Genau das ist eine <b>Semaphore</b>: ein Zähler, hier mit dem Startwert 3. Rechts stehen schon die zwei Befehle dafür, <code>sem_wait</code> und <code>sem_post</code>." }
+      ]
+    },
+    {
+      title: "sem_wait: einfahren",
+      scene: "park",
+      initial: { ...base, cars: QUEUE4 },
+      intro: "Jetzt kommen vier Autos, also vier Threads, auf 3 Plätze. Die Anzeige ist die Semaphore <code>s</code>, ihr Zähler steht auf 3. Jeder Thread ruft vor dem Parken <code>sem_wait</code> auf und danach <code>sem_post</code>, rechts im Code.",
+      steps: [
+        { motion: go("T1: sem_wait"), patch: { who: "T1", count: 2, cars: { T1: "b0", T2: "q0", T3: "q1", T4: "q2" }, hl: "wait", rule: "w-ok" },
+          say: "T1 ruft <code>sem_wait</code> auf. Der Zähler ist 3, also größer als 0: Er geht auf <b>2</b>, und T1 fährt rein. Die anderen rücken auf." },
+        { motion: go("T2: sem_wait"), patch: { who: "T2", count: 1, cars: { T1: "b0", T2: "b1", T3: "q0", T4: "q1" }, hl: "wait", rule: "w-ok" },
+          say: "T2 ruft <code>sem_wait</code> auf: Zähler 2 ist größer als 0, also runter auf <b>1</b>, und T2 fährt rein." },
+        { motion: go("T3: sem_wait"), patch: { who: "T3", count: 0, cars: { T1: "b0", T2: "b1", T3: "b2", T4: "q0" }, hl: "wait", rule: "w-ok" },
+          say: "T3: Zähler 1, runter auf <b>0</b>, T3 fährt rein. Jetzt sind alle 3 Plätze belegt." },
+        { motion: go("T4: sem_wait"), patch: { who: "T4", waiting: "T4", hl: "wait", rule: "w-wait" },
+          say: "T4 ruft <code>sem_wait</code> auf. Der Zähler ist <b>0</b>, also ist kein Platz frei: T4 wartet an der Schranke. Der Zähler wird dabei nicht negativ, er bleibt 0." }
+      ]
+    },
+    {
+      title: "sem_post: ausfahren",
+      scene: "park",
+      initial: { ...base, count: 0, cars: { T1: "b0", T2: "b1", T3: "b2", T4: "q0" }, waiting: "T4" },
+      intro: "Alle 3 Plätze sind belegt, der Zähler steht auf 0, und T4 wartet. Was passiert, wenn ein Auto fertig ist?",
+      steps: [
+        { motion: go("T2: sem_post"), patch: { who: "T2", count: 1, cars: { T1: "b0", T3: "b2", T4: "q0" }, waiting: null, woke: "T4", hl: "post", rule: ["p-up", "p-wake"] },
+          say: "T2 ist fertig und ruft <code>sem_post</code> auf. Der Zähler geht um 1 hoch, auf <b>1</b>. Weil T4 wartet, wird T4 geweckt." },
+        { motion: go("T4 fährt rein"), patch: { who: "T4", count: 0, cars: { T1: "b0", T3: "b2", T4: "b1" }, woke: null, hl: "wait", rule: "w-ok" },
+          say: "Jetzt läuft das <code>sem_wait</code> von T4 weiter: Zähler 1, runter auf <b>0</b>, und T4 fährt auf den freien Platz." },
+        { motion: go("T1: sem_post"), patch: { who: "T1", count: 1, cars: { T3: "b2", T4: "b1" }, hl: "post", rule: "p-up" },
+          say: "T1 ist fertig: <code>sem_post</code>, der Zähler geht auf <b>1</b>. Diesmal wartet niemand, also bleibt er auf 1: Ein Platz ist frei." },
+        { patch: { hl: null, rule: null, note: { title: "Zähler = freie Plätze", detail: "Er zeigt immer, wie viele Threads noch rein dürfen.", kind: "good" } },
+          say: "Der Zähler zeigt also immer, wie viele Threads noch rein dürfen. <code>sem_wait</code> zieht 1 ab oder lässt den Thread warten. <code>sem_post</code> gibt 1 zurück und weckt einen Wartenden." }
+      ]
+    },
+    {
+      title: "Die Semaphore in C",
+      scene: "cs",
+      initial: { k: 0, line: "inc" },
+      intro: "So sieht das Parkhaus als C-Programm aus. Semaphoren kommen aus <code>&lt;semaphore.h&gt;</code>.",
+      steps: [
+        { patch: { k: 1, line: "decl" }, say: "<code>sem_t s</code> ist die Anzeige. Sie ist global, damit alle Threads dieselbe Semaphore benutzen, genau wie beim Mutex." },
+        { patch: { k: 2, line: "init" }, say: "<code>sem_init(&amp;s, 0, 3)</code> richtet sie ein, bevor die Threads starten. Die <b>0</b> heißt: Nur die Threads dieses Prozesses teilen sie. Die <b>3</b> ist der Startwert, also 3 freie Plätze." },
+        { patch: { k: 3, line: "wait" }, say: "<code>sem_wait(&amp;s)</code> steht vor dem kritischen Abschnitt. Ist der Zähler größer als 0, zieht es 1 ab und der Thread läuft weiter. Ist er 0, wartet der Thread in dieser Zeile." },
+        { patch: { k: 4, line: "post" }, say: "<code>sem_post(&amp;s)</code> steht danach. Es zählt 1 hoch. Wartet ein Thread, wird er geweckt." },
+        { patch: { k: 5, line: "create" }, say: "<code>main</code> startet 4 Threads mit <code>fahrer</code>. Weil der Zähler bei 3 startet, sind höchstens 3 davon gleichzeitig bei <code>parken()</code>." },
+        { patch: { k: 6, line: "destroy" }, say: "<code>sem_destroy(&amp;s)</code> räumt die Semaphore am Ende auf, wenn alle Threads fertig sind." }
+      ]
+    },
+    {
+      title: "Startwert 0: die Semaphore als Signal",
+      scene: "park",
+      initial: { ...base, bays: 1, count: 0, shut: true, code: "signal", cars: { T1: "q0" }, hl: "init0" },
+      intro: "Der Startwert muss nicht die Zahl der Plätze sein. Hier startet die Semaphore mit <b>0</b>: Der Platz ist noch gesperrt. Freigeben kann ihn Thread 2, links, mit <code>sem_post</code>.",
+      steps: [
+        { motion: go("T1: sem_wait"), patch: { who: "T1", waiting: "T1", hl: "w1", rule: "w-wait" },
+          say: "T1 ruft <code>sem_wait</code> auf. Der Zähler ist 0, also wartet T1, und zwar so lange, bis jemand <code>sem_post</code> aufruft." },
+        { motion: go("Thread 2: sem_post"), patch: { who: "t2box", count: 1, shut: false, waiting: null, woke: "T1", hl: "p2", rule: ["p-up", "p-wake"] },
+          say: "Thread 2 ist mit seiner Arbeit fertig, zum Beispiel hat er Daten geladen. Er ruft <code>sem_post</code> auf: Der Zähler geht auf 1, der Platz ist frei, T1 wird geweckt." },
+        { motion: go("T1 fährt rein"), patch: { who: "T1", count: 0, woke: null, cars: { T1: "b0" }, hl: "w1", rule: "w-ok" },
+          say: "T1 macht weiter: Zähler 1, runter auf 0, und rein. T1 hat also gewartet, bis Thread 2 fertig war. So wird die Semaphore zu einem <b>Signal</b>." },
+        { patch: { hl: "p2", rule: null, note: { title: "Anders als beim Mutex", detail: "sem_post darf jeder Thread aufrufen, auch einer, der nie sem_wait aufgerufen hat.", kind: "info" } },
+          say: "Wichtig: Thread 2 hat nie <code>sem_wait</code> aufgerufen und darf trotzdem <code>sem_post</code> aufrufen. Beim Mutex geht das nicht: Aufschließen darf nur, wer abgeschlossen hat. Genau dieses Signal brauchen wir gleich für die Barriere in Aufgabe 1." }
+      ]
+    },
+    {
+      title: "Merke",
+      scene: "summary",
+      initial: { k: 0 },
+      intro: "Drei Dinge zum Mitnehmen. Erstens: Eine Semaphore ist ein <b>Zähler</b>.",
+      steps: [
+        { patch: { k: 1 }, say: "Zweitens: die zwei Befehle. <code>sem_wait</code> zieht 1 ab oder lässt warten, <code>sem_post</code> zählt 1 hoch und weckt einen Wartenden." },
+        { patch: { k: 2 }, say: "Drittens der Unterschied zum Mutex: Die Semaphore lässt mehrere Threads rein, und jeder darf <code>sem_post</code> aufrufen. Mit Startwert 0 wird sie zum Signal." }
+      ]
+    }
+  ];
+
+  const lesson = parts.map(part => {
+    let state = part.initial;
+    const frames = [{ say: part.intro, state }];
+    for (const step of part.steps) {
+      state = { ...state, ...step.patch };
+      frames.push({ ...step, state });
+    }
+    return { ...part, frames };
+  });
+
+  /* ---------- Zeichnen ---------- */
+  function draw(part, state, instant = false) {
+    if (instant) stage.classList.add("instant");
+    scenes.forEach(scene => reveal(scene, scene.dataset.scene === part.scene));
+    const scene = scenes.find(item => item.dataset.scene === part.scene);
+    if (part.scene === "park") renderPark(state);
+    else if (part.scene === "cs") renderCs(state);
+    else renderSteps(scene, state.k);
+    if (instant) {
+      void stage.offsetWidth;
+      stage.classList.remove("instant");
+    }
+  }
+
+  /* ---------- Engine ---------- */
+  let partIndex = 0;
+  let frameIndex = 0;
+  let playback = null;
+  const dots = lesson.map((part, index) => {
+    const dot = document.createElement("button");
+    dot.type = "button";
+    dot.className = "dot";
+    dot.textContent = index + 1;
+    dot.title = part.title;
+    dot.setAttribute("aria-label", "Teil " + (index + 1) + " · " + part.title);
+    dot.addEventListener("click", () => jump(index, 0));
+    $("dots").append(dot);
+    return dot;
+  });
+
+  function lastMotion() {
+    const { frames } = lesson[partIndex];
+    for (let index = frameIndex; index >= 0; index--) if (frames[index].motion) return index;
+    return -1;
+  }
+
+  function updateUI(textFrame) {
+    const part = lesson[partIndex];
+    const frame = part.frames[frameIndex];
+    const nextFrame = part.frames[frameIndex + 1];
+    const button = $("next");
+    $("title").textContent = part.title;
+    $("progress").textContent = `Teil ${partIndex + 1} / ${lesson.length} · Schritt ${frameIndex + 1} / ${part.frames.length}`;
+    $("caption").innerHTML = (textFrame || frame).say;
+    $("prev").disabled = partIndex === 0 && frameIndex === 0;
+    $("again").disabled = lastMotion() < 0;
+    button.disabled = !playback && !nextFrame && partIndex === lesson.length - 1;
+    button.classList.toggle("play", !playback && !!nextFrame?.motion);
+    button.textContent = playback ? "Animation läuft …" :
+      nextFrame?.motion ? nextFrame.motion.label + " →" :
+      !nextFrame && partIndex < lesson.length - 1 ? "Nächster Teil →" : "Weiter →";
+    dots.forEach((dot, index) => {
+      if (index === partIndex) dot.setAttribute("aria-current", "step");
+      else dot.removeAttribute("aria-current");
+    });
+  }
+
+  function stop() {
+    if (!playback) return;
+    playback.timers.forEach(clearTimeout);
+    playback.animations.forEach(animation => animation.cancel());
+    playback = null;
+    callHidden = false;
+  }
+
+  function settle(instant = false) {
+    stop();
+    const part = lesson[partIndex];
+    draw(part, part.frames[frameIndex].state, instant);
+    updateUI();
+  }
+
+  function later(ms, fn) { playback.timers.push(setTimeout(fn, ms)); }
+  function animate(node, frames, options) { playback.animations.push(node.animate(frames, options)); }
+
+  // Fährt ein Auto über Wegpunkte; die Zeit verteilt sich nach der Strecke.
+  function drive(id, points, duration, delay) {
+    const lengths = [0];
+    for (let i = 1; i < points.length; i++) {
+      lengths.push(lengths[i - 1] + Math.hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y));
+    }
+    const total = lengths[lengths.length - 1] || 1;
+    const outer = points.map((p, i) => ({ transform: tr(p), opacity: p.o ?? 1, offset: lengths[i] / total }));
+    const inner = points.map((p, i) => ({ transform: rot(p), offset: lengths[i] / total }));
+    const options = { duration, delay, easing: "ease-in-out", fill: "both" };
+    cars[id].node.classList.remove("gone");
+    animate(cars[id].node, outer, options);
+    animate(cars[id].body, inner, options);
+  }
+
+  function pulse(node, color) {
+    animate(node, [{ boxShadow: `0 0 0 0 ${color}` }, { boxShadow: `0 0 0 10px ${color}`, offset: .35 }, { boxShadow: "0 0 0 0 transparent" }],
+      { duration: 800, easing: "ease-out" });
+  }
+
+  function shake(node) {
+    animate(node, [{ transform: "translateX(0)" }, { transform: "translateX(-5px)" }, { transform: "translateX(5px)" },
+      { transform: "translateX(-3px)" }, { transform: "translateX(0)" }], { duration: 420 });
+  }
+
+  function playPark(part, before, after) {
+    // Zuerst nur die passende Codezeile und Regel markieren.
+    renderPark({ ...before, hl: after.hl, rule: after.rule, who: after.who, note: null });
+    const moved = Object.keys(cars).filter(id => before.cars[id] !== after.cars[id]);
+    const entering = moved.find(id => before.cars[id] === "q0" && after.cars[id]?.[0] === "b");
+    const leaving = moved.find(id => before.cars[id]?.[0] === "b" && !after.cars[id]);
+    const shuffling = moved.filter(id => before.cars[id]?.[0] === "q" && after.cars[id]?.[0] === "q");
+    const board = $("board");
+    let end = 1300;
+
+    if (leaving) {
+      later(750, () => { callHidden = true; $("callfx").classList.remove("on"); });
+      drive(leaving, exitPath(+before.cars[leaving][1]), 1800, 750);
+      later(2100, () => {
+        renderPark({ ...after, cars: { ...after.cars, [leaving]: before.cars[leaving] } });
+        pulse(board, "rgba(47,107,26,.45)");
+      });
+      end = 2900;
+    }
+    if (entering) {
+      later(350, () => {
+        renderBoard(after);
+        pulse(board, "rgba(255,212,0,.6)");
+        cars[entering].node.classList.remove("waiting", "woke");
+      });
+      later(750, () => $("boom").classList.add("open"));
+      later(1000, () => { callHidden = true; $("callfx").classList.remove("on"); });
+      drive(entering, enterPath(+after.cars[entering][1]), 1900, 1000);
+      for (const id of shuffling) drive(id, [SPOT[before.cars[id]], SPOT[after.cars[id]]], 900, 1500);
+      later(2900, () => $("boom").classList.remove("open"));
+      end = 3400;
+    }
+    if (!entering && !leaving) {
+      if (before.code === "signal" && after.hl === "p2") {
+        pulse($("t2box"), "rgba(122,79,208,.4)");
+        later(450, () => { renderPark(after); pulse(board, "rgba(47,107,26,.45)"); });
+        end = 1500;
+      } else {
+        later(350, () => { shake(board); renderPark(after); });
+        end = 1300;
+      }
+    }
+    later(end, settle);
+  }
+
+  function play(index, repeat = false) {
+    stop();
+    const part = lesson[partIndex];
+    const frame = part.frames[index];
+    const previous = part.frames[index - 1];
+    if (!repeat) frameIndex = index;
+    if (reduceMotion.matches) return settle(true);
+    playback = { timers: [], animations: [] };
+    draw(part, previous.state, true);
+    updateUI(previous);
+    playPark(part, previous.state, frame.state);
+  }
+
+  function jump(part, frame, instant = false) {
+    stop();
+    partIndex = part;
+    frameIndex = frame;
+    settle(instant);
+  }
+
+  function next() {
+    if (playback) return settle(true);
+    const part = lesson[partIndex];
+    const upcoming = part.frames[frameIndex + 1];
+    if (upcoming?.motion) play(frameIndex + 1);
+    else if (upcoming) jump(partIndex, frameIndex + 1);
+    else if (partIndex < lesson.length - 1) jump(partIndex + 1, 0);
+  }
+
+  function prev() {
+    if (frameIndex > 0) jump(partIndex, frameIndex - 1, true);
+    else if (partIndex > 0) jump(partIndex - 1, lesson[partIndex - 1].frames.length - 1, true);
+  }
+
+  function again() {
+    const index = lastMotion();
+    if (index >= 0) play(index, true);
+  }
+
+  function fit() {
+    const box = $("stagebox");
+    const width = box.clientWidth;
+    const scale = (window.__mScale && window.__mScale(width, 400)) || Math.min(1, width / 1000, Math.max(.25, (innerHeight - 226) / 400));
+    stage.style.left = (width - scale * 1000) / 2 + "px";
+    stage.style.transform = `scale(${scale})`;
+    box.style.height = scale * 400 + "px";
+  }
+
+  $("next").addEventListener("click", next);
+  $("prev").addEventListener("click", prev);
+  $("reset").addEventListener("click", () => jump(partIndex, 0, true));
+  $("again").addEventListener("click", again);
+  document.addEventListener("keydown", event => {
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    const key = event.key.toLowerCase();
+    if (key === "arrowright" || key === " " || key === "pagedown") {
+      event.preventDefault();
+      if (!event.repeat) next();
+    } else if (key === "arrowleft" || key === "pageup") {
+      event.preventDefault();
+      if (!event.repeat) prev();
+    } else if (key === "r") {
+      jump(partIndex, 0, true);
+    } else if (key === "w" && !event.repeat) {
+      again();
+    }
+  });
+  window.addEventListener("resize", fit);
+  // Teil und Schritt zählen ab null; Schritt 0 ist das Ausgangsbild des Teils.
+  window.__go = (teil, schritt = 0) => {
+    if (!Number.isInteger(teil) || !lesson[teil] || !Number.isInteger(schritt)) return;
+    jump(teil, Math.max(0, Math.min(schritt, lesson[teil].frames.length - 1)), true);
+  };
+  fit();
+  jump(0, 0, true);
+})();
+</script>
+<script src="../start/z.js" defer></script>
+</body>
+</html>
