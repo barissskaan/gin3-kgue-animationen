@@ -28,6 +28,10 @@ cp_ "KGÜ-07/KGÜ-7_Semaphore.html"                 kgue-7/semaphore.html
 cp_ "KGÜ-07/KGÜ-7_Deadlock.html"                  kgue-7/deadlock.html
 cp_ "KGÜ-07/KGÜ-7_Aufgabe-1_Barriere.html"        kgue-7/aufgabe-1.html
 cp_ "KGÜ-07/KGÜ-7_Aufgabe-3_Erzeuger-Verbraucher.html" kgue-7/aufgabe-3.html
+# Übungsaufgaben (alle Themen auf einer Seite), Quelle: Info-3-Tutor/Uebungsaufgaben
+mkdir -p aufgaben
+cp "$S/../Uebungsaufgaben/00-Alle-Themen.html" aufgaben/index.html
+perl -0pi -e 's{</body>(?!.*</body>)}{<script src="../start/aufgaben.js"></script>\n<script src="../start/z.js" defer></script>\n</body>}s' aufgaben/index.html
 # Besuchszähler in jede Seite einbauen (läuft nur online, nicht im Zip)
 Z='<script src="../start/z.js" defer></script>'
 for f in kgue-*/*.html; do
@@ -45,7 +49,7 @@ for f in kgue-*/*.html; do
 done
 rm -f KGUE-Animationen.zip
 T=$(mktemp -d); mkdir "$T/KGUE-Animationen"
-cp -R index.html start kgue-* "$T/KGUE-Animationen/"
+cp -R index.html start kgue-* aufgaben "$T/KGUE-Animationen/"
 (cd "$T" && zip -qr -X KGUE-Animationen.zip KGUE-Animationen -x '*.DS_Store')
 mv "$T/KGUE-Animationen.zip" .
-echo "fertig: $(ls kgue-*/*.html | wc -l | tr -d ' ') Seiten, Zip $(du -h KGUE-Animationen.zip | cut -f1)"
+echo "fertig: $(ls kgue-*/*.html aufgaben/*.html | wc -l | tr -d ' ') Seiten, Zip $(du -h KGUE-Animationen.zip | cut -f1)"
