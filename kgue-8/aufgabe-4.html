@@ -226,6 +226,9 @@ button:focus-visible { outline: 3px solid var(--t1); outline-offset: 2px; }
 .diagram .top-matrix-val { font:600 25px var(--mono); }
 .diagram .wait-mark { font-size:16px; font-weight:600; fill:var(--green); }
 .mean-card { left:115px; top:42px; height:316px; }
+.fn-card { left:150px; top:22px; width:700px; height:356px; }
+.fn-card pre { margin:4px auto 0; font:500 19px/1.5 var(--mono); background:#f7f8fa; border:1.5px solid var(--line); border-radius:8px; padding:12px 24px; white-space:pre; }
+.fn-card pre .kw { color:#2f5fb8; }
 .mean-operands { display:flex; justify-content:center; align-items:center; gap:9px; margin:12px 0 7px; }
 .mean-operands .operand { width:91px; height:71px; display:grid; place-items:center; background:#e8f0fc; border:1.5px solid #9bb5d9; border-radius:7px; font-size:49px; }
 .mean-operands .operator { font-size:38px; }
@@ -530,6 +533,11 @@ shm_unlink("/shm");`.split("\n");
     return `<svg class="diagram world" viewBox="0 0 1000 400" aria-hidden="true">${body}</svg>`;
   }
   function lupeHTML(s){
+    if(s.lupe==="meanfn"){
+      const kw=t=>t.replace(/\b(int|for|return)\b/g,'<span class="kw">$1</span>');
+      const code=['int mean(int array[5][5], int index) {','    printf("Calculating mean of index %i \\n", index);','    int sum = 0;','    for (int j = 0; j < PROCESSES; j++) {','        sum += array[index][j];','    }','','    return sum / PROCESSES;','}'].map(l=>kw(esc(l))).join("\n");
+      return `<div class="lupe-layer"><div class="lupe-dim"></div><div class="lupe-card fn-card"><p class="label" style="text-align:center">Hilfsfunktion</p><pre>${code}</pre></div></div>`;
+    }
     if(s.lupe==="mean"){
       const i=s.active;
       return `<div class="lupe-layer"><div class="lupe-dim"></div><div class="lupe-card mean-card"><p class="label">Kind ${i} · Zeile ${i}</p><h2>Mittelwert</h2><div class="mean-operands m">${matrix[i].map((v,j)=>`${j?'<span class="operator">+</span>':""}<span class="operand" id="operand-${j}">${v}</span>`).join("")}</div><div class="mean-sum" id="mean-sum">= ${sums[i]}</div><div class="mean-answer" id="mean-answer">${sums[i]} / 5 = ${means[i]}</div></div></div>`;
@@ -565,13 +573,14 @@ shm_unlink("/shm");`.split("\n");
   }
   const p1=part("Aufgabe und Vorbereitung",base,[
     ["5 Worker, jeder rechnet den Mittelwert einer Zeile.",{big:true,lines:[0,1,2,3,4,5]}],
-    ["Kind i schreibt den Mittelwert von Zeile i ins Shared Memory. Der Parent addiert.",{big:false,goal:true,lines:[]},"Ziel"],
+    ["Die Funktion <code>mean</code> berechnet den Mittelwert einer Zeile.",{lupe:"meanfn"},"mean()"],
+    ["Kind i schreibt den Mittelwert von Zeile i ins Shared Memory. Der Parent addiert.",{big:false,goal:true,lupe:null,lines:[]},"Ziel"],
     ["<code>shm_open</code> legt das Objekt an; der Parent erhält fd 3.",{goal:false,open:true,code:1,lines:[7],hint:"details"},"shm_open"],
     ["<code>ftruncate</code> setzt die Größe: 20 Byte, also 5 int-Plätze: einer pro Kind.",{sized:true,lines:[8,9],hint:null},"ftruncate"],
     ["<code>mmap</code> blendet das Shared Memory ein. <code>shm_base</code> zeigt auf Platz 0.",{mapped:true,lines:[10,11]},"mmap"],
     ["<code>mmap</code> kommt vor <code>fork</code>: Jedes Kind erbt diese Region.",{lupe:"inherit"},"Lupe"]
   ]);
-  const forkBase={...p1.frames[4].state,phase:"fork",code:2,lines:[13,14],lupe:null};
+  const forkBase={...p1.frames[5].state,phase:"fork",code:2,lines:[13,14],lupe:null};
   const forkDefs=[
     ["Matrix wird kopiert, Shared-Region wird geteilt. Der Parent bekommt die PID, Kind 0 bekommt 0.",{forked:1,active:0,lines:[15]},"fork"],
     ["Kind 0 schreibt in Platz 0, also in <code>shm_base[0]</code>.",{target:0,lines:[19]},"Zeiger"],
