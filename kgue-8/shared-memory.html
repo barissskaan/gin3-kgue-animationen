@@ -1,0 +1,1358 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="../start/mobil.css">
+<script src="../start/mobil.js"></script>
+<title>KGÜ 8 · IPC: Shared Memory und Pipe</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600&family=JetBrains+Mono:wght@400;600&family=STIX+Two+Text:ital,wght@0,400;0,600;1,400&display=swap">
+<style>
+:root {
+  color-scheme: light;
+  --bg: #fff; --fg: #16181d; --muted: #5d6370; --line: #c9ced8; --soft: #f1f2f5;
+  --yellow: #ffd400; --light-yellow: #fff1a8; --chip: #2b303b; --chip2: #4a5163; --chip-edge: #8a909c;
+  --t1: #2f5fb8; --t2: #7a4fd0; --t3: #1f7a6d; --t4: #c2581b;
+  --wait: #b45309; --wait-light: #fff5ec;
+  --red: #a52a21; --red-light: #fff0ed; --green: #2f6b1a; --green-light: #edf6e5;
+  --sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--fg); font: 18px/1.4 var(--sans); }
+.wrap { max-width: 1064px; margin: 0 auto; padding: 10px 16px; }
+.top { height: 26px; display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
+  border-bottom: 1px solid var(--line); color: var(--muted); font-size: 13px; font-weight: 600;
+  letter-spacing: .065em; text-transform: uppercase; }
+.top strong { color: var(--fg); }
+.top span { white-space: nowrap; }
+.stagebox { position: relative; margin: 8px 0 0; overflow: hidden; }
+.stage { position: absolute; top: 0; left: 0; width: 1000px; height: 400px; transform-origin: top left; }
+.scene { position: absolute; inset: 0; opacity: 0; visibility: hidden; transition: opacity .3s, visibility 0s .3s; }
+.scene.on { opacity: 1; visibility: visible; transition-delay: 0s; }
+.reveal { opacity: 0; visibility: hidden; transition: opacity .45s, visibility 0s .45s; }
+.reveal.on { opacity: 1; visibility: visible; transition-delay: 0s; }
+.instant *, .instant { animation: none !important; transition: none !important; }
+svg { display: block; }
+svg.icon { width: 27px; height: 27px; fill: none; stroke: currentColor; stroke-width: 2.4;
+  stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.definitions { position: absolute; width: 0; height: 0; overflow: hidden; }
+h2, h3, p, pre, ol, ul { margin: 0; }
+code, .mono { font-family: var(--mono); font-variant-ligatures: none; }
+.panel { border: 2px solid var(--fg); border-radius: 12px; background: #fff; }
+.label { color: var(--muted); font-size: 12.5px; font-weight: 600; letter-spacing: .075em; text-transform: uppercase; }
+
+/* ---------- Merke ---------- */
+.summary { display: grid; gap: 12px; padding: 14px 20px; }
+.rule { height: 116px; display: grid; grid-template-columns: 48px 1fr; align-items: center; gap: 16px; padding: 10px 20px; }
+.rule .icon { width: 40px; height: 40px; }
+.rule h2 { font-size: 22px; }
+.rule p { font-size: 17.5px; line-height: 1.35; }
+.rule p code { font-size: 16px; }
+.rule.first { background: var(--light-yellow); }
+
+/* ---------- Text und Steuerung ---------- */
+.cap { margin-top: 8px; min-height: 116px; }
+.cap h1 { margin: 0 0 3px; font-size: 23px; line-height: 1.2; font-weight: 600; }
+.cap p { font-size: 20px; line-height: 1.36; }
+.cap code { background: var(--soft); border-radius: 4px; padding: 0 4px; font-size: .88em; }
+.controls { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+button { font: 600 16px/1.3 var(--sans); cursor: pointer; border: 1.5px solid var(--fg); border-radius: 8px;
+  background: #fff; color: var(--fg); padding: 6px 13px; }
+button:hover:not(:disabled) { box-shadow: inset 0 0 0 1px currentColor; }
+button:disabled { opacity: .35; cursor: default; }
+button:focus-visible { outline: 3px solid var(--t1); outline-offset: 2px; }
+.dots { display: flex; flex-wrap: wrap; gap: 5px; }
+.dot { width: 30px; height: 30px; padding: 0; border-radius: 50%; border-color: var(--line); font: 600 14px var(--mono); }
+.dot[aria-current="step"] { background: var(--fg); color: #fff; border-color: var(--fg); }
+#next { min-width: 210px; background: var(--fg); color: #fff; margin-left: auto; }
+#next.play { background: var(--yellow); color: var(--fg); }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+}
+
+/* ---------- Technische Schaubilder ---------- */
+.diagram { width: 1000px; height: 400px; font-family: var(--sans); overflow: hidden; }
+.diagram text { fill: var(--fg); }
+.diagram .small { font-size: 13px; fill: var(--muted); }
+.diagram .label { font-size: 12.5px; fill: var(--muted); }
+.diagram .code { font-family: var(--mono); font-size: 16px; }
+.diagram .panel-svg { fill: white; stroke: var(--fg); stroke-width: 2; }
+.diagram .wire { fill: none; stroke: var(--chip-edge); stroke-width: 3; stroke-linejoin: round; }
+.diagram .bold { font-weight: 600; }
+.diagram .red { fill: var(--red); }
+.diagram .green { fill: var(--green); }
+.diagram .blue { fill: var(--t1); }
+.diagram .white { fill: white; }
+.diagram .active { fill: var(--light-yellow); }
+.diagram .mono { font-family: var(--mono); }
+.summary { gap: 8px; padding: 8px 20px; }
+.rule { height: 90px; padding: 7px 18px; }
+.rule h2 { font-size: 21px; }
+.rule p { font-size: 17px; }
+@media (max-width: 740px) {
+  .top { font-size: 10px; gap: 4px; letter-spacing: .02em; }
+  .controls { flex-wrap: wrap; gap: 5px; }
+  .controls button { font-size: 14px; padding: 5px 9px; }
+  .controls .dot { width: 26px; height: 26px; padding: 0; }
+  #next { min-width: 0; flex: 1 0 100%; }
+  .cap { min-height: 100px; }
+  .cap h1 { font-size: 20px; }
+  .cap p { font-size: 17px; }
+}
+
+
+/* ---------- IPC: technisches Schaubild ---------- */
+#ipc-view { position:absolute; inset:0; }
+.world,.spotlight-svg { position:absolute; inset:0; }
+.diagram .proc-title { font-size:20px; font-weight:600; }
+.diagram .small-label { font-size:11.5px; font-weight:600; letter-spacing:.055em; fill:#5d6370; }
+.diagram .micro { font-size:11.5px; fill:#616b7a; }
+.diagram .tiny { font-size:10.5px; fill:#697381; }
+.diagram .region-name { font-size:14px; font-weight:600; }
+.diagram .region-address { font:11px var(--mono); }
+.diagram .fdnum { font-size:14px; font-weight:600; }
+.diagram .fdval { font-size:12px; }
+.diagram .pointer { font-size:12px; fill:#167969; font-weight:600; }
+.diagram .physical-address { font:11.5px var(--mono); font-weight:600; }
+.diagram .frame-label { font-size:14px; font-weight:600; }
+.diagram .frame-value { font-size:25px; font-weight:600; }
+.diagram .frame-sub { font-size:11px; }
+.diagram .kernel-title { font-size:17px; font-weight:600; }
+.diagram .kernel-sub { font-size:12px; }
+.diagram .obj-name { font-size:14px; font-weight:600; }
+.diagram .obj-size { font-size:12px; fill:#53606f; }
+.diagram .code-line { font-size:14px; white-space:pre; }
+.diagram .owner { font-size:16px; font-weight:600; }
+.diagram .terminal-head { font-size:11px; font-weight:600; letter-spacing:.035em; fill:#c1ccd9; }
+.diagram .terminal-line { font:16px var(--mono); fill:#f1f5fa; }
+.diagram .warning-title { font-size:15px; font-weight:600; fill:#855214; }
+.diagram .warning-text { font-size:12.5px; fill:#855214; }
+.diagram .note-text { font-size:14px; font-weight:600; fill:#455160; }
+.diagram .blocked { font-size:12px; font-weight:600; fill:#a52a21; }
+.diagram .signal-value { font-size:18px; font-weight:600; }
+.m { font-family:"STIX Two Text","Times New Roman",serif; font-variant-numeric:lining-nums tabular-nums; }
+.lupe-layer { position:absolute; inset:0; z-index:10; }
+.lupe-dim { position:absolute; inset:0; background:rgba(22,24,29,.72); }
+.lupe-card { position:absolute; left:115px; top:28px; width:770px; height:344px; border:2px solid var(--fg); border-radius:14px; background:white; box-shadow:0 12px 35px #0004; display:flex; flex-direction:column; padding:14px 26px 18px; }
+.lupe-card .label { text-align:center; font-size:15px; }
+.lupe-card h2 { text-align:center; font-size:26px; font-weight:600; margin:5px 0 12px; }
+.fork-compare { display:grid; grid-template-columns:1fr 78px 1fr; align-items:center; flex:1; gap:12px; }
+.compare-frame { border:2px solid var(--t1); background:#e8f0fc; border-radius:8px; color:var(--t1); overflow:hidden; display:grid; text-align:center; }
+.compare-frame.b { border-color:var(--t2); color:var(--t2); background:#f1eafa; }
+.compare-frame span:first-child { background:var(--t1); color:#fff; padding:10px 3px; font:600 15px var(--mono); }
+.compare-frame.b span:first-child { background:var(--t2); }
+.compare-frame strong { font-size:82px; line-height:1.15; padding-top:10px; }
+.compare-frame span:last-child { font-size:16px; padding:5px 0 16px; }
+.separator { text-align:center; font:58px "STIX Two Text",serif; color:var(--muted); }
+.lupe-end { font-size:18px; font-weight:600; text-align:center; padding-top:10px; }
+.shared-explanation { position:absolute; left:665px; top:53px; width:322px; min-height:237px; background:white; border:2px solid #167969; border-radius:11px; box-shadow:0 9px 24px #0003; padding:13px 15px 15px; display:grid; grid-template-columns:1fr 1fr; gap:9px; align-items:center; }
+.shared-explanation .label,.shared-explanation svg,.shared-explanation h2,.zoom-result { grid-column:1/-1; }
+.shared-explanation .label { text-align:center; }
+.zoom-address { text-align:center; border:1.5px solid var(--t1); color:var(--t1); background:#e8f0fc; padding:7px 2px; border-radius:5px; font:600 20px var(--mono); }
+.zoom-address.b { border-color:var(--t2); color:var(--t2); background:#f1eafa; }
+.shared-explanation svg { width:100%; height:43px; }
+.zoom-result { text-align:center; background:#e4f5ef; border:2px solid #167969; padding:7px; border-radius:5px; color:#126b5e; font-size:20px; font-weight:600; }
+.shared-explanation h2 { text-align:center; font-size:25px; line-height:1.14; }
+.flight { position:absolute; z-index:14; display:flex; align-items:center; justify-content:center; border-radius:7px; color:var(--fg); background:var(--light-yellow); border:1px solid #d5bd35; font-weight:600; pointer-events:none; }
+.summary { gap:8px; padding:8px 20px; }
+.summary .rule { height:90px; }
+.summary .rule .m { font-size:1.16em; }
+@media (max-width:540px) {
+  .top { font-size:9px; letter-spacing:0; }
+  .top span:first-child { white-space:normal; line-height:1.1; }
+}
+
+.tech text { font-family:var(--sans); font-size:16px; }
+.tech .mono { font-family:var(--mono); font-size:15px; }
+.tech .micro { font-size:12px; letter-spacing:.04em; }
+.tech .tiny { font-size:13px; }
+.tech .title { font-size:20px; font-weight:600; }
+.tech .k-label { fill:#aab5c9; font-size:12px; font-weight:600; letter-spacing:.10em; }
+.tech .k-text { fill:#f3f6fb; }
+.tech .route { fill:none; stroke:#82a9d6; stroke-width:2.7; stroke-linecap:round; stroke-linejoin:round; }
+.tech .return-route { stroke:#7ed1b8; }
+.tech .faded { opacity:.42; }
+.tech .node { fill:#fff; stroke:#bcc5d1; stroke-width:1.5; }
+.tech .focus-ring { fill:none; stroke:var(--yellow); stroke-width:3.5; stroke-linejoin:round; }
+.tech .fd-line { stroke:#c7ccd6; stroke-width:1; }
+.tech .hardware { fill:#e8edf1; stroke:#768698; stroke-width:1.5; }
+.tech .led { fill:#78cba2; }
+.tech .changed { fill:#fff1a8; }
+.lupe-content{display:flex;flex:1;gap:14px;align-items:stretch;justify-content:center;}
+.lupe-col{flex:1;border:1px solid var(--line);background:#f7f9fc;border-radius:10px;padding:16px 18px;display:flex;flex-direction:column;gap:13px;justify-content:center;}
+.lupe-col h3{font-size:28px;font-weight:600;text-align:center;}
+.lupe-col .big{font:600 38px/1.1 var(--mono);text-align:center;color:#244e89;}
+.lupe-col .fact{font-size:21px;line-height:1.22;border-top:1px solid var(--line);padding-top:9px;}
+.lupe-col .answer{background:var(--light-yellow);border-radius:7px;padding:10px;text-align:center;font-size:22px;font-weight:600;}
+.byte {position:absolute;z-index:14;display:flex;align-items:center;justify-content:center;border-radius:7px;color:var(--fg);background:var(--light-yellow);border:1px solid #d5bd35;font-weight:600;pointer-events:none;text-align:center;}
+.byte {z-index:5; font:600 13px var(--mono); color:#123c69; background:#dcecff; border:1.5px solid #5484b8; box-shadow:0 2px 6px #1114; white-space:nowrap;}
+.byte.signal{color:#672b08;background:#ffedbd;border-color:#d99d31;}
+.byte.reply{color:#0c5b49;background:#d9f6eb;border-color:#56a992;}
+
+.pipe-compare .lupe-card {left:55px;width:890px;top:16px;height:368px;padding:12px 20px;}
+.pipe-compare .lupe-col {gap:6px;padding:9px 14px;justify-content:flex-start;}
+.pipe-compare .lupe-col .fact {font-size:17.5px;line-height:1.2;}
+.pipe-compare .lupe-col h3 {font-size:24px;}
+.pipe-compare .lupe-col svg {height:62px;width:100%;flex:none;}
+.pipe-direction-lupe .lupe-col {gap:7px;padding:10px 18px;}
+.pipe-direction-lupe .lupe-col .fact {font-size:19px;padding-top:6px;}
+.pipe-direction-lupe .lupe-col .answer {padding:6px;}
+.diagram .call-chip {font:600 21px var(--mono);}
+.diagram .call-label {font-size:16px;font-weight:600;fill:#685500;}
+.diagram .stop-title {font-size:25px;font-weight:600;}
+.diagram .stop-text {font-size:18px;}
+.diagram .stop-head {font-size:20px;font-weight:600;}
+.diagram .stop-note {font-size:18px;font-weight:600;fill:#126b5e;}
+</style>
+</head>
+<body>
+<svg class="definitions" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+<defs>
+  <symbol id="i-private" viewBox="0 0 32 32"><rect x="2" y="3" width="12" height="13" rx="2"/><rect x="18" y="3" width="12" height="13" rx="2"/><path d="M8 16v7m16-7v7"/><rect x="2" y="23" width="12" height="6" rx="1"/><rect x="18" y="23" width="12" height="6" rx="1"/></symbol>
+  <symbol id="i-object" viewBox="0 0 32 32"><path d="M8 2h12l5 5v12H8zM20 2v6h5M12 11h9M12 15h9M16 19v5"/><rect x="3" y="24" width="26" height="6" rx="2"/><path d="M10 24v6m12-6v6"/></symbol>
+  <symbol id="i-shared" viewBox="0 0 32 32"><rect x="2" y="3" width="12" height="10" rx="2"/><rect x="18" y="3" width="12" height="10" rx="2"/><path d="M8 13v5l8 5m8-10v5l-8 5"/><rect x="6" y="23" width="20" height="6" rx="2"/></symbol>
+  <symbol id="i-pipe" viewBox="0 0 32 32"><path d="M3 7v18M29 7v18M3 10h26M3 22h26M7 16h16m-4-4 4 4-4 4"/></symbol>
+</defs>
+</svg>
+<main class="wrap">
+  <header class="top">
+    <span><strong>KGÜ 8</strong> · IPC: Shared Memory und Pipe</span>
+    <span id="progress"></span>
+  </header>
+  <div class="stagebox" id="stagebox">
+    <div class="stage" id="stage">
+      <section class="scene" data-scene="ipc" aria-label="Adressräume und Shared Memory">
+        <div id="ipc-view"></div>
+      </section>
+      <section class="scene summary" data-scene="summary" aria-label="Merke">
+        <div class="panel rule first"><svg class="icon" aria-hidden="true"><use href="#i-private"/></svg><div><h2>Getrennte Adressräume</h2><p>Jeder Prozess hat seinen eigenen privaten Speicher. <code>fork</code> erzeugt einen Prozess mit eigenem Adressraum – für den Austausch brauchst du IPC.</p></div></div>
+        <div class="panel rule reveal" data-from="1"><svg class="icon" aria-hidden="true"><use href="#i-object"/></svg><div><h2>Gemeinsames Speicherobjekt einblenden</h2><p><code>shm_open</code> liefert einen Dateideskriptor (kleine Zahl) → <code>ftruncate</code> Größe setzen → <code>mmap</code> einblenden → <code>shm_unlink</code> Namen löschen.</p></div></div>
+        <div class="panel rule reveal" data-from="2"><svg class="icon" aria-hidden="true"><use href="#i-shared"/></svg><div><h2>Zwei Adressräume, dasselbe RAM</h2><p>Direkt lesen und schreiben, ohne Kopieren zwischen Prozessen. Schnell – aber du musst selbst synchronisieren.</p></div></div>
+        <div class="panel rule reveal" data-from="3"><svg class="icon" aria-hidden="true"><use href="#i-pipe"/></svg><div><h2>Pipe</h2><p>Eine Richtung, durch den Kernel; <code>pipe()</code> liefert zwei Dateideskriptoren (Lesen/Schreiben).</p></div></div>
+      </section>
+    </div>
+  </div>
+  <div class="cap" aria-live="polite" aria-atomic="true">
+    <h1 id="title"></h1>
+    <p id="caption"></p>
+  </div>
+  <nav class="controls ctl" aria-label="Steuerung">
+    <button id="prev" type="button" title="Zurück (linke Pfeiltaste)" aria-label="Zurück">←</button>
+    <div class="dots" id="dots" role="group" aria-label="Teile"></div>
+    <button id="reset" type="button" title="Teil neu (R)" aria-label="Teil neu">↺</button>
+    <button id="again" type="button" title="Letzte Animation wiederholen (W)">Nochmal</button>
+    <button id="pause" type="button" title="Animation anhalten / fortsetzen (P)" aria-pressed="false">Pause</button>
+    <button id="next" type="button" title="Weiter (rechte Pfeiltaste oder Leertaste)">Weiter →</button>
+  </nav>
+</main>
+
+<script>
+/* Pause: hält Timer und alle laufenden Animationen an (Taste P). Jede andere Bedienung setzt zuerst fort. */
+(() => {
+  const nativeSet = window.setTimeout.bind(window);
+  const nativeClear = window.clearTimeout.bind(window);
+  const timers = new Map();
+  let nextId = 1, paused = false, frozen = [];
+  window.setTimeout = (fn, ms = 0, ...args) => {
+    const id = nextId++;
+    const t = { run: () => { timers.delete(id); fn(...args); }, left: Math.max(0, ms), due: 0, h: null };
+    timers.set(id, t);
+    if (!paused) { t.due = performance.now() + t.left; t.h = nativeSet(t.run, t.left); }
+    return id;
+  };
+  window.clearTimeout = id => {
+    const t = timers.get(id);
+    if (t) { nativeClear(t.h); timers.delete(id); } else nativeClear(id);
+  };
+  function button() { return document.getElementById("pause"); }
+  function show() {
+    const b = button(); if (!b) return;
+    b.textContent = paused ? "Fortsetzen" : "Pause";
+    b.classList.toggle("paused", paused);
+    b.setAttribute("aria-pressed", String(paused));
+  }
+  function pause() {
+    if (paused) return;
+    paused = true;
+    const now = performance.now();
+    for (const t of timers.values()) { nativeClear(t.h); t.left = Math.max(0, t.due - now); }
+    frozen = document.getAnimations().filter(a => a.playState === "running");
+    frozen.forEach(a => a.pause());
+    show();
+  }
+  function resume() {
+    if (!paused) return;
+    paused = false;
+    frozen.forEach(a => { try { a.play(); } catch (e) {} });
+    frozen = [];
+    const now = performance.now();
+    for (const t of timers.values()) { t.due = now + t.left; t.h = nativeSet(t.run, t.left); }
+    show();
+  }
+  const toggle = () => (paused ? resume() : pause());
+  document.addEventListener("keydown", e => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key.toLowerCase() === "p") { if (!e.repeat) toggle(); e.preventDefault(); e.stopImmediatePropagation(); return; }
+    resume();
+  }, true);
+  document.addEventListener("click", e => {
+    const b = button();
+    if (b && b.contains(e.target)) { toggle(); return; }
+    if (e.target.closest("button")) resume();
+  }, true);
+  document.addEventListener("DOMContentLoaded", show);
+})();
+</script>
+<style>
+#pause.paused { background: var(--yellow, #ffd400); border-color: var(--fg, #111); }
+</style>
+<script>
+(() => {
+  "use strict";
+
+  const $ = id => document.getElementById(id);
+  const stage = $("stage");
+  const scenes = [...stage.querySelectorAll("[data-scene]")];
+  const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
+
+  const view = $("ipc-view");
+  let idleTimer = null;
+  const copy = o => JSON.parse(JSON.stringify(o));
+  const esc = v => String(v).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+  const C={a:"#2f5fb8",b:"#7a4fd0",sh:"#167969",aLight:"#e8f0fc",bLight:"#f1eafa",shLight:"#e4f5ef"};
+  const rect=(x,y,w,h,fill,stroke="none",rx=0,extra="")=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${rx}" fill="${fill}" stroke="${stroke}" ${extra}/>`;
+  const txt=(x,y,value,cls="",extra="")=>`<text x="${x}" y="${y}" class="${cls}" ${extra}>${esc(value)}</text>`;
+  const group=(id,body,extra="")=>`<g id="${id}" ${extra}>${body}</g>`;
+  const path=(d,color,extra="")=>`<path d="${d}" fill="none" stroke="${color}" ${extra.includes('stroke-width=')?"":'stroke-width="2.6"'} stroke-linecap="round" stroke-linejoin="round" ${extra}/>`;
+  const ring=(x,y,w,h)=>rect(x,y,w,h,"none","#ffd400",5,'stroke-width="3.5" class="focus-ring"');
+  const focus=(s,id,x,y,w,h)=>s.focus?.includes(id)?ring(x,y,w,h):"";
+  // Virtuelle Adressen (oben hoch, unten niedrig); nur beispielhafte private Seiten sind verfolgt.
+  const layouts={
+    a:{x:12,mem:42,fd:212,
+      private:{stack:{lane:19,x:22,end:82,turn:304},heap:{lane:28,x:146,end:206,turn:298},data:{lane:36,x:270,end:330,turn:292,elbow:280}},
+      addr:"0x7f3a…",name:"Prozess A",pid:"PID 1842"},
+    b:{x:342,mem:475,fd:354,
+      private:{data:{lane:634,x:610,end:670,turn:304},heap:{lane:642,x:734,end:794,turn:298},stack:{lane:650,x:858,end:918,turn:292}},
+      addr:"0x7f91…",name:"Prozess B",pid:"PID 1843"}
+  };
+  function region(s,k,type,y){
+    const q=layouts[k], x=q.mem, w=150, col=C[k], mapped=s[k+"Map"];
+    const isData=type==="Daten", shared=type==="Shared", isPrivate=isData||type==="Stack"||type==="Heap";
+    const fill=shared?C.shLight:isPrivate?C[k+"Light"]:type==="… / frei"?"#f9fafb":"#f0f3f7";
+    const color=shared?C.sh:isPrivate?col:"#a9b2bf";
+    let label=type, val="";
+    if(type==="Stack")val="0x7fff…";
+    if(type==="Code")val="0x0040…";
+    if(isData)val=s.mode==="fork"?"x = "+s[k+"Val"]:"privat";
+    if(shared)val=q.addr;
+    return group(k+"-"+(shared?"shared":isData?"data":type==="Stack"?"stack":type==="Heap"?"heap":"region-"+y),
+      rect(x,y,w,23,fill,color,3,'stroke-width="'+(shared||isPrivate?1.6:1)+'"')+
+      (shared||isPrivate?rect(x,y,4,23,color,"none",2):"")+
+      txt(x+8,y+15.5,label,"region-name")+
+      txt(x+w-7,y+15.5,val,"region-address",`text-anchor="end" style="fill:${shared?C.sh:col}"`)
+    );
+  }
+  // The group borders and explicit address labels make the memory maps independent of the fd entries.
+  function process(s,k){
+    const q=layouts[k],color=C[k],light=C[k+"Light"],x=q.x,mem=q.mem,fd=q.fd,mapped=s[k+"Map"], opened=s[k+"Fd"];
+    const name=s.mode==="fork"?(k==="a"?"Parent":"Child"):q.name;
+    let body=rect(x,8,312,195,"#fff","#a7b2c1",8,'stroke-width="1.5"')+
+      rect(x+1,9,310,30,light,"none",7)+rect(x+1,32,310,7,light)+
+      rect(x+1,9,5,29,color,"none",3)+
+      txt(x+13,30,name,"proc-title",`style="fill:${color}"`)+txt(x+300,29,q.pid,"micro mono",'text-anchor="end"')+
+      txt(mem,49,"ADRESSRAUM","small-label")+txt(fd,49,"FD-TABELLE","small-label");
+    body+=region(s,k,"Stack",55);
+    if(mapped)body+=region(s,k,"Shared",79);
+    else body+=region(s,k,"… / frei",79);
+    body+=region(s,k,"Heap",103)+region(s,k,"Daten",127)+region(s,k,"Code",151);
+    if(mapped){
+      body+=group(k+"-pointer",rect(mem,178,150,19,"#f0faf6","#a6cebf",4)+
+        txt(mem+9,191,"p → "+q.addr,"pointer mono"));
+      body+=focus(s,k+"Shared",mem-3,76,156,29);
+    }else body+=txt(mem,190,"virtuelle Adressen","micro");
+    body+=rect(fd,55,100,101,"#f9fafc","#c0c9d4",4)+rect(fd,55,100,19,"#e9edf2","none",4)+
+      txt(fd+8,68,"fd","micro mono")+txt(fd+37,68,"Ziel","micro");
+    ["stdin","stdout","stderr",opened?"/zahlen":"—"].forEach((v,i)=>{
+      const y=74+i*20;
+      body+=group(k+"-fd"+i,rect(fd+1,y,98,19,i===3&&opened?"#fff1a8":i%2?"#f3f5f8":"#fff")+
+        txt(fd+13,y+14,i,"fdnum mono")+txt(fd+35,y+14,v,"fdval mono"));
+    });
+    body+=txt(fd,174,"prozesslokal","micro");
+    return group(k+"-process",body);
+  }
+  const privatePath=(k,which)=>{
+    const q=layouts[k], x=k==="a"?q.mem:q.mem+150, {lane,end,turn,elbow}=q.private[which];
+    const y={stack:66.5,heap:114.5,data:138.5}[which];
+    return `M${x} ${y} H${lane} V${turn} H${elbow??end}${elbow?" V315 H"+end:""} V322`;
+  };
+  const sharedPath=k=>k==="a"?"M192 90.5 H198 V207 H290 V300 H476 V322":"M475 90.5 H467 V207 H565 V300 H524 V322";
+  function mapping(s,k,type,spot=false){
+    const c=type==="shared"?C.sh:C[k], d=type==="shared"?sharedPath(k):privatePath(k,type);
+    const id=k+"-map-"+type;
+    return group((spot?"spot-":"")+id,
+      path(d,"#fff",'stroke-width="6.5" opacity=".9"')+
+      path(d,c,`id="${spot?"spot-":""}${id}-line" stroke-width="${type==="shared"?3.5:2.5}" ${type==="shared"&&!s.resident?'stroke-dasharray="7 4"':""}`)+
+      `<circle cx="${type==="shared"?(k==="a"?476:524):layouts[k].private[type].end}" cy="322" r="3.5" fill="${c}" stroke="#fff" stroke-width="1.5"/>`);
+  }
+  function frame(id,x,w,label,address,col,light,value="",status="",extra=""){
+    // A page-frame grid, not a separate memory chip per variable. Header = physical page base.
+    let cells="";
+    for(let i=0;i<Math.floor((w-12)/13);i++)cells+=rect(x+6+i*13,369,10,7,light,col,1,'stroke-width=".65" opacity=".70"');
+    return group(id,rect(x,322,w,60,light,col,5,'stroke-width="1.5" '+extra)+
+      rect(x+1,323,w-2,18,col,"none",4)+txt(x+8,336,address,"physical-address", 'style="fill:white"')+
+      txt(x+8,354,label,"frame-label",`style="fill:${col}"`)+
+      (value!==""?txt(x+w-8,359,value,"frame-value mono",`text-anchor="end" style="fill:${col}" id="${id}-val"`):"")+
+      (status?txt(x+8,366,status,"frame-sub",`style="fill:${col}"`):"")+cells);
+  }
+  const privateTypes=["data","heap","stack"];
+  const privateLabels={data:"Daten",heap:"Heap",stack:"Stack"};
+  const privateAddresses={
+    a:{data:"0x0012A000",heap:"0x0012C000",stack:"0x0012B000"},
+    b:{data:"0x0028C000",heap:"0x0028E000",stack:"0x0028D000"}
+  };
+  function privateFrame(s,k,which){
+    const data=which==="data", x=layouts[k].private[which].x;
+    return frame(k+"-frame-"+which,x,120,privateLabels[which],privateAddresses[k][which],C[k],C[k+"Light"],
+      data&&s.mode==="fork"?String(s[k+"Val"]):"","4 KiB · privat")+
+      (data?focus(s,k+"Frame",x-3,319,126,66):"");
+  }
+  function sharedFrame(s,spot=false){
+    const x=418,w=164,id=spot?"spot-shared-frame":"shared-frame";
+    if(!s.sized)return frame(id,x,w,"frei","0x001F4000","#858f9f","#f2f4f7","","4 KiB");
+    if(!s.resident){
+      return group(id,rect(x,322,w,60,"#eff8f5",C.sh,5,'stroke-width="2" stroke-dasharray="6 4"')+
+        txt(x+8,336,"4 KiB · vorgemerkt","physical-address",`style="fill:${C.sh}"`)+
+        txt(x+8,354,"Shared","frame-label",`style="fill:${C.sh}"`)+
+        txt(x+8,370,"noch nicht belegt","frame-sub",`style="fill:${C.sh}"`))+
+        (!spot?focus(s,"sharedFrame",415,319,170,66):"");
+    }
+    return frame(id,x,w,"Shared","0x001F4000",C.sh,C.shLight,String(s.value??0),"4 KiB · gemeinsam")+
+      (!spot?focus(s,"sharedFrame",415,319,170,66):"");
+  }
+  function kernel(s){
+    const idle=s.idle;
+    let body=rect(12,229,976,59,idle?"#616975":"#2b303b","none",7)+
+      rect(12,229,976,3,idle?"#8b929d":"#596274","none",2)+
+      txt(691,251,idle?"Kernel: nicht beteiligt":"Kernel","kernel-title",'style="fill:#fff"')+
+      txt(691,270,idle?"beim Datentransfer":"verwaltet Objekte und Adressräume","kernel-sub",'style="fill:#e2e6ed"')+txt(49,248,"Jeder Prozess: eigener Speicher","kernel-title",'style="fill:#fff;font-size:14px"')+
+      `<text x="49" y="264" class="kernel-sub" style="fill:#e2e6ed" aria-label="Der Kernel legt fest, wohin ein Adressraum im RAM zeigt"><tspan x="49">Der Kernel legt fest, wohin ein </tspan><tspan x="49" dy="14">Adressraum im RAM zeigt</tspan></text>`;
+    if(s.object){
+      body+=group("shm-object",rect(315,237,215,43,"#f8fafc",idle?"#9fa8b4":C.sh,5,'stroke-width="2"')+
+        // inode-like backing-object glyph
+        rect(325,245,24,27,"#dfece8",C.sh,3)+path("M330 252h14M330 258h14M330 264h9",C.sh,'stroke-width="1.3"')+
+        txt(357,254,"/dev/shm/zahlen","obj-name mono")+
+        txt(357,271,s.sized?"4 KiB · Speicherobjekt":"0 Byte · Speicherobjekt","obj-size"));
+      if(s.sized)body+=path("M423 280 V292 H500 V322","#7b9e94",'stroke-width="2" stroke-dasharray="3 4" id="backing-link"');
+    }
+    return body;
+  }
+  function fdPaths(s){
+    return ["a","b"].filter(k=>s[k+"Fd"]).map(k=>{
+      const q=layouts[k],x=q.fd+92,end=k==="a"?370:490,d=k==="a"?`M${x} 153 V216 H${end} V237`:`M${x} 153 V219 H${end} V237`;
+      return group(k+"-fd-link",path(d,"#fff",'stroke-width="5" opacity=".85"')+
+        path(d,"#596879",'stroke-width="2.2" stroke-dasharray="4 3" marker-end="url(#arrow-grey)"'));
+    }).join("");
+  }
+  const forkLines=[
+    ["int x = 1;"],["pid_t p = fork();"],
+    ["if (p == 0)","  printf(\"Child has x = %d\\n\",","         ++x);"],
+    ["else","  printf(\"Parent has x = %d\\n\",","         --x);"]
+  ];
+  const cmds={
+    openA:["fd = shm_open(\"/zahlen\",","  O_CREAT | O_RDWR, 0600);"],
+    size:["ftruncate(fd, 4096);"],
+    map:["p = mmap(NULL, 4096,","  PROT_READ | PROT_WRITE,","  MAP_SHARED, fd, 0);"],
+    openB:["fd = shm_open(\"/zahlen\",","  O_RDWR, 0);"],
+    write:["p[0] = 42;"],
+    read:["printf(\"%d\", p[0]);"],
+    unmap:["munmap(p, 4096);"],
+    close:["close(fd);"],
+    unlink:["shm_unlink(\"/zahlen\");"]
+  };
+  function codePanel(s){
+    let body=rect(668,8,320,195,"#fff","#a7b2c1",8,'stroke-width="1.5"')+
+      rect(669,9,318,27,"#e8ecf2","none",7)+rect(669,30,318,6,"#e8ecf2")+
+      txt(680,27,s.mode==="fork"?"C · PROZESSPROGRAMM":"C · AKTUELLER AUFRUF","small-label");
+    if(s.mode==="fork"){
+      let y=40;
+      forkLines.forEach((lines,i)=>{
+        const h=lines.length*17;
+        if(s.line===i)body+=rect(676,y,304,h,"#fff1a8","none",3)+rect(676,y,4,h,"#ffd400","none",2);
+        lines.forEach((l,j)=>body+=txt(685,y+13+j*17,l,"code-line mono"));
+        y+=h;
+      });
+    }else{
+      const owner=s.actor==="both"?"A und B":s.actor==="b"?"Prozess B":"Prozess A";
+      if(s.cmd){
+        body+=txt(681,52,owner,"owner",`style="fill:${s.actor==="b"?C.b:s.actor==="both"?"#415068":C.a}"`);
+        (cmds[s.cmd]||[]).forEach((l,i)=>{
+          if(i===0)body+=rect(677,59,302,Math.max(26,cmds[s.cmd].length*22+4),"#fff1a8","none",4)+rect(677,59,4,Math.max(26,cmds[s.cmd].length*22+4),"#ffd400","none",2);
+          body+=txt(686,77+i*22,l,"code-line mono");
+        });
+      }else body+=txt(680,65,"Zwei getrennte Prozesse","owner");
+      if((s.aMap||s.bMap)&&!s.warning)body+=txt(680,142,"p: virtuelle Startadresse (je Prozess)","micro");
+    }
+    return body;
+  }
+  function terminal(s){
+    if(!s.out&&!s.warning&&!s.note)return "";
+    const isFork=s.mode==="fork";
+    
+    
+    if(isFork)return group("terminal",rect(669,8,318,195,"#202733","#495366",8)+
+      txt(681,28,"TERMINAL · EIN MÖGLICHER ABLAUF","terminal-head")+
+      txt(681,57,"$ ./fork","terminal-line")+
+      txt(681,85,"Parent has x = 0","terminal-line",`style="fill:#a8cbff"`)+
+      txt(681,110,"Child has x = 2","terminal-line",`style="fill:#d7c2ff"`)+
+      txt(681,133,"Reihenfolge nicht festgelegt","terminal-head"));
+    return (s.warning?group("warning",rect(675,104,306,43,"#fff6e8","#c78823",5)+txt(685,121,"Gleichzeitig schreiben?","warning-title")+txt(685,138,"Synchronisation nötig · Semaphore (KGÜ 7)","warning-text")):"")+group("terminal",rect(675,154,306,41,"#202733","#495366",5)+
+      txt(685,170,"TERMINAL · B","terminal-head")+txt(685,188,"42","terminal-line"));
+  }
+  function barrier(){
+    return group("barrier",path("M192 138.5 H200 V222 H465 V148","#a52a21",'stroke-width="3" stroke-dasharray="7 5" id="blocked-line"')+
+      rect(456,130,17,17,"#fff0ed","#a52a21",3,'stroke-width="1.3"')+
+      path("M459 133l11 11m0-11-11 11","#a52a21",'stroke-width="2.8"')+
+      rect(333,204,94,16,"#fff0ed","none",3)+txt(380,216,"kein Zugriff","blocked",'text-anchor="middle"'));
+  }
+  function svgWorld(s){
+    const two=s.mode!=="fork"||s.child;
+    const definition=`<defs><marker id="arrow-grey" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0 0L6 3L0 6Z" fill="#596879"/></marker><marker id="arrow-red" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0 0L6 3L0 6Z" fill="#a52a21"/></marker></defs>`;
+    let body=definition+kernel(s)+rect(12,306,976,93,"#e9edf2","#b5bfcc",7,'stroke-width="1.4"')+
+      txt(23,395,"RAM · PHYSISCHE SEITENRAHMEN","small-label")+
+      privateTypes.map(type=>privateFrame(s,"a",type)).join("")+
+      (s.mode==="shared"?sharedFrame(s):frame("free-center",418,164,"frei","0x001F4000","#858f9f","#f2f4f7","","4 KiB"))+
+      privateTypes.map(type=>two?privateFrame(s,"b",type):
+        frame("free-b-"+type,layouts.b.private[type].x,120,"frei",privateAddresses.b[type],"#858f9f","#f2f4f7","","4 KiB")).join("");
+    body+=process(s,"a")+(two?process(s,"b"):"")+codePanel(s)+fdPaths(s);
+    body+=privateTypes.map(type=>mapping(s,"a",type)).join("");
+    if(two)body+=privateTypes.map(type=>mapping(s,"b",type)).join("");
+    if(s.aMap)body+=mapping(s,"a","shared");
+    if(s.bMap)body+=mapping(s,"b","shared");
+    body+=terminal(s)+(s.blocked?barrier():"");
+    if(s.mode==="shared"&&s.sized&&!s.resident)body+=txt(975,397,"Seitenrahmen schematisch · Belegung beim Zugriff","tiny",'text-anchor="end"');
+    return `<svg class="diagram world" viewBox="0 0 1000 400" role="img" aria-label="Virtuelle Adressräume, Kernelobjekte und physische RAM-Seiten">${body}</svg>`;
+  }
+  function lupeHTML(s){
+    if(s.lupe==="fork"){
+      return `<div class="lupe-layer"><div class="lupe-dim"></div><div class="lupe-card fork-lupe"><div class="label">Lupe · Daten im RAM</div><h2>Gleiche Variable, getrennter Speicher</h2><div class="fork-compare">
+        <div class="compare-frame a"><span>Parent · 0x0012A000</span><strong id="zoom-a" class="m">0</strong><span>eigener Seitenrahmen</span></div>
+        <div class="separator">≠</div>
+        <div class="compare-frame b"><span>Child · 0x0028C000</span><strong id="zoom-b" class="m">2</strong><span>eigener Seitenrahmen</span></div>
+      </div><div class="lupe-end">Kein gemeinsamer Datenbereich</div></div></div>`;
+    }
+    if(s.lupe==="shared"){
+      // Keep the real source regions, mapping paths and the sole destination bright above the dim layer.
+      const q=layouts;
+      const clean={...s,focus:[]};
+      const over=region(clean,"a","Shared",79)+region(clean,"b","Shared",79)+
+        mapping(clean,"a","shared",true)+mapping(clean,"b","shared",true)+sharedFrame(clean,true);
+      return `<div class="lupe-layer shared-lupe"><div class="lupe-dim"></div><svg class="diagram spotlight-svg" viewBox="0 0 1000 400" aria-hidden="true">${over.replace(/id="a-shared"/,'id="spot-a-shared"').replace(/id="b-shared"/,'id="spot-b-shared"')}</svg>
+        <div class="shared-explanation"><div class="label">Lupe · MAP_SHARED</div><div class="zoom-address a" id="zoom-a">0x7f3a…</div><div class="zoom-address b" id="zoom-b">0x7f91…</div><svg viewBox="0 0 260 58" aria-hidden="true"><path d="M65 1V15L130 44M195 1V15L130 44" fill="none" stroke="#167969" stroke-width="3"/><path d="M130 44l-7-11m7 11 7-11" stroke="#167969" stroke-width="3" fill="none"/></svg><div class="zoom-result">Ein Seitenrahmen</div><h2>Zwei Adressräume,<br>ein Stück RAM</h2></div></div>`;
+    }
+    return "";
+  }
+
+  /* ---------- Zwischenstopp: Dateideskriptor ---------- */
+  function fdChip(x,y,w,value,active,label){
+    return rect(x,y,w,26,active?"#fff1a8":"#fff",active?"#c29d00":"#c9ced8",5)+
+      txt(x+w/2,y+19,value,"mono bold",'text-anchor="middle" style="font-size:17px"')+
+      (active?txt(x+w/2,y+42,label,"bold",'text-anchor="middle" style="font-size:12px;fill:#685500"'):"");
+  }
+
+  /* Zwischenstopps: each state is a complete diagram, independent of navigation history. */
+  const stopDefs={
+    size:{title:"Wie bekommt das Objekt eine Größe?",prefix:"ftruncate(",params:[["fd",90,"Objekt über Nummer 3"],["4096",120,"4096 Byte · 4 KiB · eine Seite"]],active:[0,0,1,1]},
+    map:{title:"Wie wird gemeinsamer Speicher eingeblendet?",prefix:"p = mmap(",params:[["NULL",72,"Kernel sucht eine freie Adresse"],["4096",75,"Größe: 4096 Byte"],["PROT_READ | PROT_WRITE",270,"Lesen + Schreiben erlaubt"],["MAP_SHARED",142,"Alle Einblendungen sehen Änderungen"],["fd",48,"Welches Objekt?"],["0",46,"Ab Byte 0 des Objekts"]],active:[0,1,2,3,4,5,-1]},
+    openB:{title:"Wie findet B dasselbe Objekt?",prefix:"fd = shm_open(",params:[['"/zahlen"',140,"Derselbe Name"],["O_RDWR",122,"Nur öffnen · lesen + schreiben"],["0",70,"Keine Neuanlage · Modus ohne Wirkung"]],active:[0,1,2,-1]},
+    clean:{title:"Wie wird der gemeinsame Speicher freigegeben?",prefix:"munmap(",params:[["p",82,"Startadresse"],["4096",120,"Länge: 4096 Byte"]],active:[0,1,1,1,-1,-1]},
+    pipe:{title:"Wie entstehen zwei Dateideskriptoren?",prefix:"int fd[2]; pipe(",params:[["fd",100,"Array für zwei Nummern"]],active:[0,0,0,0,0]}
+  };
+  function stopHeader(def,k,unlink=false){
+    const {title}=def, prefix=unlink?"shm_unlink(":def.prefix,params=unlink?[[ '"/zahlen"',140,"Name des Objekts"]]:def.params;
+    const a=unlink?0:def.active[k-1],font=def===stopDefs.map?20:24;
+    let x=28+prefix.length*font*.60;
+    let body=rect(14,8,130,24,"#e8edf5","none",5)+txt(79,25,"Zwischenstopp","bold",'text-anchor="middle" style="font-size:14px;fill:#40536e"')+
+      txt(158,29,title,"stop-title")+
+      rect(14,42,972,74,"#f8fafc","#c9ced8",6)+txt(24,72,prefix,"mono bold",`style="font-size:${font}px"`);
+    params.forEach(([v,w,label],i)=>{
+      const active=i===a;
+      body+=group("stop-chip-"+i,rect(x,48,w,33,active?"#fff1a8":"white",active?"#c29d00":"#c9ced8",5,'stroke-width="1.5"')+
+        txt(x+w/2,71,v,"call-chip",`text-anchor="middle" style="font-size:${font}px"`));
+      if(active)body+=txt(Math.max(label.length*4.25+24,Math.min(976-label.length*4.25,x+w/2)),101,label,"call-label",'text-anchor="middle"');
+      x+=w; if(i<params.length-1){body+=txt(x+1,72,",","mono bold",`style="font-size:${font}px"`);x+=17;}
+    });
+    return body+txt(x+5,72,");","mono bold",`style="font-size:${font}px"`);
+  }
+  function callInterlude(kind,k){
+    const def=stopDefs[kind],green=C.sh,blue=C.a,purple=C.b,ink="#2b303b";
+    const mid='text-anchor="middle"';
+    const t=(x,y,v,cl="stop-text",color)=>txt(x,y,v,cl,mid+(color?` style="fill:${color}"`:""));
+    const arrow=(d,col="#697586")=>path(d,col,'stroke-width="3" marker-end="url(#stop-arrow)"');
+    const box=(x,y,w,h,head,sub,col=blue,fill="#e8f0fc")=>rect(x,y,w,h,fill,col,8,'stroke-width="1.7"')+t(x+w/2,y+28,head,"stop-head",col)+(sub?t(x+w/2,y+54,sub,"stop-text",col):"");
+    const note=v=>rect(14,352,972,38,"#f1f7f5","#b4d3ca",6)+t(500,377,v,"stop-note");
+    const fdTable=(x,y,who,fd,col,active=true)=>rect(x,y,164,151,"#fff",col,7,'stroke-width="1.5"')+
+      t(x+82,y+23,who,"stop-head",col)+t(x+82,y+43,"fd-Tabelle","micro")+
+      ["stdin","stdout","stderr",fd].map((v,i)=>rect(x+9,y+49+i*24,146,23,i===3&&active?"#fff1a8":"#f5f7fa","#d3dae4",3)+txt(x+18,y+66+i*24,i,"mono bold",'style="font-size:16px"')+txt(x+55,y+66+i*24,v,"mono",'style="font-size:15px"')).join("");
+    const obj=(x,y,w,size)=>box(x,y,w,67,'"/zahlen"',size,green,"#e4f5ef");
+    let body=`<defs><marker id="stop-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M0 0L7 3.5L0 7Z" fill="#697586"/></marker></defs>`+stopHeader(def,k,kind==="clean"&&k>=5);
+    if(kind==="size"){
+      body+=fdTable(30,132,"Prozess A","/zahlen",blue)+arrow("M194 265 H256 V205 H296")+
+        box(296,171,190,70,"Offene Datei","O_RDWR",ink,"#e8edf2")+arrow("M486 205 H568")+
+        obj(568,171,398,k>=3?"4096 Byte · 4 KiB":"0 Byte");
+      body+=rect(583,250,368,23,"#fff",green,4)+
+        (k>=3?group("size-bar",rect(584,251,366,21,"#9ed5c5","none",3)):"")+t(767,268,k>=3?"4096 Byte":"leer","bold",green);
+      if(k>=4)body+=arrow("M767 273 V293")+group("stop-reserve",rect(628,294,278,47,"#eff8f5",green,5,'stroke-dasharray="6 4" stroke-width="2"')+t(767,316,"RAM · 4 KiB","stop-head",green)+t(767,333,"vorgemerkt · Belegung beim Zugriff","micro",green));
+      if(k===1)body+=ring(35,250,154,29);
+      if(k===2)body+=ring(563,166,408,77);
+      body+=note(k<3?"fd 3 führt über die offene Datei zum Speicherobjekt.":k===3?"Das Objekt wächst von 0 auf 4096 Byte.":"shm_open: leeres Objekt · ftruncate: Platz für Daten");
+    }
+    if(kind==="map"){
+      body+=rect(24,128,340,213,"#fff",blue,8,'stroke-width="1.7"')+t(194,151,"Adressraum A","stop-head",blue);
+      const region=(y,label,fill,col)=>rect(54,y,280,32,fill,col,4)+t(194,y+23,label,"stop-text",col);
+      body+=region(163,"Stack","#e8f0fc",blue)+region(243,"Heap","#e8f0fc",blue)+region(283,"Daten / Code","#e8f0fc",blue);
+      body+=k===1?rect(54,203,280,32,"#fff","#c29d00",4,'stroke-width="2" stroke-dasharray="5 4"')+t(194,225,"freie Stelle","stop-text","#685500"):
+        group("map-stop-region",region(203,k>=3?"Shared · lesen + schreiben":"Shared · 4096 Byte","#e4f5ef",green));
+      body+=obj(640,149,330,"4 KiB · Speicherobjekt")+rect(640,265,330,49,"#eff8f5",green,6,'stroke-dasharray="6 4" stroke-width="2"')+
+        t(805,286,"RAM · gemeinsamer Rahmen","stop-head",green)+t(805,304,"4 KiB · vorgemerkt","micro",green)+arrow("M805 216 V265");
+      if(k===4)body+=box(396,149,218,70,"MAP_SHARED","gemeinsame Daten",green,"#e4f5ef")+box(396,250,218,65,"MAP_PRIVATE","eigene Änderungen","#687585","#f2f4f7");
+      if(k>=5)body+=box(400,151,175,62,"fd 3","/zahlen",blue,"#e8f0fc")+arrow("M575 182 H640");
+      if(k>=6)body+=group("map-stop-link",arrow("M334 219 H490 V289 H640",green)+t(556,281,"ab Byte 0","bold",green));
+      if(k===7)body+=group("map-stop-return",rect(60,316,268,22,"#fff1a8","#c29d00",4)+t(194,333,"p → 0x7f3a…","mono bold",green));
+      body+=note(["","NULL: Der Kernel sucht eine freie Stelle.","4096 Byte werden eingeblendet.","Du darfst lesen und schreiben.","MAP_PRIVATE: eigene Kopie bei Änderungen.","fd wählt das Speicherobjekt aus.","Die Einblendung beginnt bei Byte 0.","p[0] ist jetzt normaler Speicherzugriff · kein Systemaufruf"][k]);
+    }
+    if(kind==="openB"){
+      body+=fdTable(22,142,"Prozess A","/zahlen",blue)+fdTable(814,142,"Prozess B",k>=4?"/zahlen":"—",purple,k>=4)+
+        box(243,224,162,63,"Offene Datei","A",blue,"#e8f0fc")+arrow("M186 275 H243")+
+        obj(418,158,164,"4 KiB")+arrow("M405 254 H500 V225");
+      if(k>=4)body+=box(595,224,162,63,"Offene Datei","B",purple,"#f1eafa")+arrow("M814 275 H757")+arrow("M595 254 H534 V225");
+      else body+=arrow("M814 182 H582",purple);
+      if(k===1)body+=ring(413,153,174,77);
+      if(k===2)body+=t(500,317,"Ohne O_CREAT: fehlt der Name, schlägt der Aufruf fehl.","stop-text");
+      if(k===3)body+=t(500,317,"0: Es wird kein neues Objekt angelegt.","stop-text");
+      if(k===4)body+=t(500,317,"B erhält zufällig ebenfalls fd 3 · eigener Eintrag","stop-head",purple);
+      body+=note("Gleicher Name, dasselbe Speicherobjekt.");
+    }
+    if(kind==="clean"){
+      const n=k<3?2:k===3?1:0;
+      body+=box(22,142,266,67,"Adressraum A",k<3?"Shared · p":"Shared entfernt",blue,k<3?"#e8f0fc":"#f6f8fa")+
+        box(712,142,266,67,"Adressraum B",k<4?"Shared · p":"Shared entfernt",purple,k<4?"#f1eafa":"#f6f8fa");
+      if(k<3)body+=arrow("M155 209 V284 H369",green);
+      if(k<4)body+=arrow("M845 209 V284 H631",green);
+      body+=box(374,138,252,67,"eingeblendet: "+n,"2 → 1 → 0",green,"#e4f5ef");
+      body+=k<5?obj(369,220,262,"4 KiB · Name vorhanden"):box(369,220,262,67,"Name gelöscht",k===5?"keine Abbildungen":"Objekt freigegeben","#697586","#f3f5f7");
+      body+=k<6?group("clean-ram",rect(369,294,262,47,"#e4f5ef",green,5)+t(500,323,"RAM · 4 KiB · 42","stop-head",green)):rect(369,294,262,47,"#f3f5f7","#697586",5)+t(500,323,"RAM · frei","stop-head","#697586");
+      if(k<5)body+=path("M500 287 V294",green,'stroke-width="2"');
+      body+=note(["","p bezeichnet die Startadresse.","4096 Byte: so viel wird ausgeblendet.","A blendet aus · B benutzt den Speicher weiter.","B blendet aus · beide schließen ihre fd.","shm_unlink löscht den Namen.","Wie bei einer Datei: ohne Referenzen wird der Speicher frei."][k]);
+    }
+    if(kind==="pipe"){
+      body+=rect(23,131,310,212,"#fff",blue,8,'stroke-width="1.7"')+t(178,154,"Shell · fd-Tabelle","stop-head",blue);
+      ["stdin","stdout","stderr",k>=3?"Leseende":"frei",k>=4?"Schreibende":"frei"].forEach((v,i)=>{
+        const yy=164+i*32;body+=rect(33,yy,288,29,i>=3&&k>=i?"#fff1a8":"#f5f7fa","#c9ced8",3)+txt(45,yy+20,i,"mono bold",'style="font-size:18px"')+txt(86,yy+20,v,"stop-text");
+      });
+      body+=rect(358,131,619,212,ink,"none",8)+txt(374,157,"KERNEL","small-label",'style="fill:#aab5c9"');
+      if(k>=2){
+        body+=rect(518,195,300,74,"#d2d9e3","#8594a9",26)+rect(529,205,278,54,"#16212e","#8290a4",7);
+        for(let j=0;j<4;j++)body+=rect(535+j*67,212,62,40,"#445267","#8290a4",3);
+        body+=t(668,190,"Ringpuffer · 64 KiB (typisch)","stop-head","#fff")+t(518,290,"Schreibende","stop-text","#fff")+t(818,290,"Leseende","stop-text","#fff")+path("M803 268 V309 H533 V268","#82a9d6",'stroke-width="2" stroke-dasharray="5 4" marker-end="url(#stop-arrow)"');
+        if(k>=3)body+=arrow("M321 275 H345 V175 H850 V232 H818");
+        if(k>=4)body+=arrow("M321 307 H465 V232 H518");
+      }else body+=t(661,236,"pipe() legt einen Puffer an","stop-head","#fff");
+      if(k>=3)body+=group("pipe-array-0",rect(202,263,113,24,"#fff","#c29d00",4)+txt(258,280,"fd[0] = 3","mono bold",'text-anchor="middle" style="font-size:14px"'));
+      if(k>=4)body+=group("pipe-array-1",rect(202,295,113,24,"#fff","#c29d00",4)+txt(258,312,"fd[1] = 4","mono bold",'text-anchor="middle" style="font-size:14px"'));
+      body+=note(["","fd ist ein Array mit Platz für zwei Nummern.","Der Kernel erzeugt den Ringpuffer.","Kleinste freie Nummer: 3, das Leseende.","Nächste freie Nummer: 4, das Schreibende.","Die Shell legt stdout auf das Schreibende, stdin auf das Leseende."][k]);
+    }
+    return `<svg class="diagram world" viewBox="0 0 1000 400" role="img" aria-label="Zwischenstopp: ${def.title}">${body}</svg>`;
+  }
+  function fdInterlude(s){
+    const k=s.fdStop, blue=C.a, green=C.sh, ink="#2b303b", grey="#697586";
+    const center='text-anchor="middle"', white='style="fill:#fff"';
+    const arrow=(id,d,col=grey)=>path(d,col,`id="${id}" marker-end="url(#fd-arrow)" stroke-width="2.5"`);
+    let body=`<defs><marker id="fd-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M0 0L7 3.5L0 7Z" fill="#697586"/></marker></defs>`+
+      rect(14,8,130,24,"#e8edf5","none",5)+txt(79,25,"Zwischenstopp","bold",`${center} style="font-size:14px;fill:#40536e"`)+
+      txt(158,29,"Was ist ein Dateideskriptor?","bold",'style="font-size:25px"')+
+      rect(14,38,972,53,"#f8fafc","#c9ced8",6);
+    body+=group("fd-call",txt(28,61,"fd = shm_open(","mono bold",'style="font-size:20px"')+
+      fdChip(216,42,118,'"/zahlen"',k===4,"Name, beginnt mit /")+
+      txt(340,61,",","mono")+
+      fdChip(358,42,250,"O_CREAT | O_RDWR",k===5||k===6,"anlegen falls nötig · lesen+schreiben")+
+      txt(614,61,",","mono")+
+      fdChip(632,42,94,"0600",k===5,"Rechte: nur Besitzer")+
+      txt(733,61,")","mono bold",'style="font-size:20px"')+
+      (k>=8?group("fd-return",rect(813,46,159,30,"#e4f5ef",green,4)+txt(892,67,"fd = 3","mono bold",`${center} style="font-size:19px;fill:${green}"`)):""));
+    // Three independent levels: process-local index, kernel's open-file entries, real objects.
+    body+=rect(14,94,260,235,"#fff","#a7b2c1",8,'stroke-width="1.5"')+
+      rect(15,95,258,37,"#e8f0fc","none",7)+txt(28,119,"Prozess A","proc-title",`style="fill:${blue}"`)+
+      txt(260,119,"fd-Tabelle","bold",'text-anchor="end" style="font-size:16px;fill:#2f5fb8"')+
+      rect(346,94,314,235,ink,"none",8)+txt(361,118,"Kernel","proc-title",white)+
+      txt(646,118,"offene Dateien","bold",'text-anchor="end" style="font-size:16px;fill:#e2e6ed"')+
+      rect(730,94,256,235,"#fff","#a7b2c1",8,'stroke-width="1.5"')+
+      txt(744,118,"Objekte","proc-title");
+    const rows=["stdin","stdout","stderr","/zahlen"];
+    const modes=["O_RDONLY","O_WRONLY","O_WRONLY","O_RDWR"];
+    for(let i=0;i<4;i++){
+      const y=137+i*46, filled=i<3?k>=2:k>=7, opened=i<3?k>=2:k>=6, col=i===3?green:blue;
+      body+=rect(26,y,236,40,"#f6f8fb","#d1d7e0",5)+
+        rect(26,y,46,40,"#e8edf2","none",5)+
+        txt(49,y+27,String(i),"mono bold",`id="fd-index-${i}" ${center} style="font-size:22px;fill:#53606f"`)+
+        (filled?group("fd-row-"+i,rect(26,y,236,40,i===3?"#e4f5ef":"#e8f0fc",col,5)+
+          rect(26,y,46,40,col,"none",5)+txt(49,y+27,String(i),"mono bold",`${center} style="font-size:22px;fill:#fff"`)+
+          txt(86,y+26,rows[i],"mono",`style="font-size:18px;fill:${col}"`)):"");
+      body+=rect(360,y,286,40,"#424a58","#586171",5)+
+        (opened?group("fd-entry-"+i,rect(360,y,286,40,"#f8fafc",i===3?green:"#909baa",5)+
+          txt(371,y+16,"Modus","small")+
+          txt(371,y+32,modes[i],"mono bold",'style="font-size:14px"')+
+          txt(538,y+16,"Position","small")+txt(538,y+32,i===3?"0":"—","mono bold",'style="font-size:15px"')):"");
+      if(filled)body+=arrow("fd-in-"+i,`M262 ${y+20} H359`,col);
+      if(opened)body+=arrow("fd-out-"+i,i===3?`M646 ${y+20} H742`:`M646 ${y+20} H${681+i*12} V${151+i*20} H745`,col);
+    }
+    // Terminal with keyboard; regular file on disk.
+    body+=group("fd-terminal",rect(746,132,113,77,"#eef2f7","#728197",6)+
+      rect(756,141,92,43,"#28303d","#526277",4)+path("M765 153l7 6-7 6m11 0h16","#cfebda",'stroke-width="2"')+
+      rect(752,190,100,13,"#c8d2df","#8493a6",3)+path("M759 194h86M759 199h86M767 191v10m10-10v10m10-10v10m10-10v10m10-10v10m10-10v10m10-10v10m10-10v10","#8c9aab",'stroke-width=".8"')+
+      txt(802,226,"Terminal / Tastatur","bold",`${center} style="font-size:13px"`))+
+      group("fd-disk",rect(875,137,93,66,"#f5f6f8","#8290a0",6)+
+      rect(884,146,43,47,"#e3e8ef","#768698",5)+
+      '<circle cx="905.5" cy="167" r="15" fill="#f8fafc" stroke="#7e8c9d" stroke-width="1.5"/><circle cx="905.5" cy="167" r="3" fill="#7e8c9d"/>'+
+      path("M920 183l-14-16","#526277",'stroke-width="2"')+
+      '<path d="M934 151h13l10 10v30h-23z" fill="#fff" stroke="#7e8c9d" stroke-width="1.5"/>'+
+      path("M947 151v10h10m-18 7h13m-13 6h13m-13 6h9","#7e8c9d",'stroke-width="1.3"')+
+      txt(921,226,"Datei","bold",`${center} style="font-size:15px"`));
+    body+=group("fd-object",rect(742,236,232,82,k>=5?"#e4f5ef":"#f6f8fa",k>=5?green:"#a8b3c0",6,k>=5?'stroke-width="1.7"':'stroke-dasharray="5 4"')+
+      (k>=5?group("fd-folder",'<path d="M751 245h15l5 5h15v17h-35z" fill="#fff" stroke="#167969" stroke-width="1.5" stroke-linejoin="round"/>'+
+        txt(788,259,"/dev/shm","mono bold",'style="font-size:14px;fill:#167969"')+
+        txt(967,259,"Dateisystem im RAM","small",'text-anchor="end" style="font-size:11px;fill:#167969"')):"")+
+      (k>=5?group("fd-created",rect(750,271,216,40,"#fff",green,4)+txt(758,287,"/dev/shm/zahlen","mono bold",'style="font-size:14px;fill:#167969"')+
+        txt(758,304,"0 Byte · Rechte 0600","small",'style="font-size:13px;fill:#167969"')):
+        txt(858,272,"Speicherobjekt","bold",`${center} style="font-size:16px;fill:#697586"`)+txt(858,294,"/dev/shm/zahlen","mono",`${center} style="font-size:14px;fill:#697586"`)));
+    if(k===5)body+=group("fd-foot",rect(14,340,972,46,"#f1f7f5","#b4d3ca",6)+txt(29,358,"O_CREAT: neu anlegen","bold",'style="font-size:17px;fill:#126b5e"')+
+      txt(29,378,"0600: Nur der Besitzer darf lesen und schreiben.","",'style="font-size:17px"'));
+    if(k===6)body+=group("fd-foot",rect(14,340,972,46,"#f1f7f5","#b4d3ca",6)+txt(29,369,"O_RDWR: lesen + schreiben","bold",'style="font-size:19px;fill:#126b5e"'));
+    if(k===7)body+=group("fd-foot",rect(14,340,260,46,"#fff1a8","#c29d00",6)+txt(144,369,"kleinste freie Nummer","bold",`${center} style="font-size:18px"`));
+    if(k===8)body+=group("fd-foot",rect(14,340,972,46,"#f1f7f5","#b4d3ca",6)+
+      txt(29,369,"ftruncate(fd, …)","mono bold",'style="font-size:18px;fill:#126b5e"')+
+      txt(330,369,"mmap(…, fd, …)","mono bold",'style="font-size:18px;fill:#126b5e"'));
+    if(k===9)body+=group("fd-foot",rect(14,337,972,59,"#f1f7f5","#b4d3ca",6)+
+      txt(28,356,"Dieselbe Idee bei Dateien, Pipes und Sockets: alles bekommt einen Dateideskriptor.","bold",'style="font-size:17px"')+
+      txt(28,375,"Du benutzt dieselben Aufrufe: read, write, close.","",'style="font-size:16px"')+
+      txt(972,391,"Noch 0 Byte – als Nächstes: ftruncate.","bold",'text-anchor="end" style="font-size:16px;fill:#126b5e"'));
+    const lupe=k===3?`<div class="lupe-layer"><div class="lupe-dim"></div><div class="lupe-card" style="left:90px;width:820px;top:27px;height:346px"><div class="label">Lupe · Garderobenmarke</div><h2>Dateideskriptor = eine kleine Zahl,<br>ein Index in der fd-Tabelle deines Prozesses.</h2>
+      <svg viewBox="0 0 760 209" style="width:100%;flex:1" role="img" aria-label="Garderobenmarke Nummer 3 und Mantel beim Kernel">
+        <rect x="12" y="10" width="310" height="184" rx="10" fill="#e8f0fc" stroke="#2f5fb8" stroke-width="2"/><text x="167" y="37" text-anchor="middle" font-size="19" font-weight="600" fill="#2f5fb8">Prozess A · deine Marke</text>
+        <g id="fd-ticket"><path d="M116 56h102l13 16v80l-13 15H116l-13-15V72z" fill="#fff1a8" stroke="#b99b16" stroke-width="2"/><circle cx="167" cy="70" r="5" fill="white" stroke="#b99b16" stroke-width="1.5"/><text id="fd-ticket-number" x="167" y="137" text-anchor="middle" font-family="var(--mono)" font-weight="600" font-size="60" fill="#2b303b">3</text></g>
+        <path d="M329 107h96m-13-9 13 9-13 9" fill="none" stroke="#697586" stroke-width="3" stroke-linecap="round"/>
+        <rect x="438" y="10" width="310" height="184" rx="10" fill="#2b303b"/><text x="593" y="37" text-anchor="middle" font-size="19" font-weight="600" fill="#fff">Kernel · das echte Objekt</text>
+        <path d="M515 53h156M593 53v14c0 5-8 5-8 0" fill="none" stroke="#aeb9c9" stroke-width="3" stroke-linecap="round"/>
+        <path d="M593 70l-33 22h66z" fill="none" stroke="#bfc9d9" stroke-width="2"/>
+        <path d="M565 83l-35 21-21 45 22 10 22-36v56h80v-56l22 36 22-10-21-45-35-21-28 24z" fill="#c9d5e6" stroke="#8090a6" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M565 83l28 24 28-24m-28 24v72m-20-42h-14m54 0h14" fill="none" stroke="#65778f" stroke-width="2"/><circle cx="599" cy="126" r="2.5" fill="#65778f"/><circle cx="599" cy="145" r="2.5" fill="#65778f"/><circle cx="599" cy="164" r="2.5" fill="#65778f"/>
+      </svg></div></div>`:"";
+    return `<svg class="diagram world" viewBox="0 0 1000 400" role="img" aria-label="Dateideskriptoren, offene Dateien im Kernel und referenzierte Objekte">${body}</svg>${lupe}`;
+  }
+  const pipeScene=(()=>{
+  const rect=(x,y,w,h,fill="#fff",stroke="none",r=6,extra="")=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${fill}" stroke="${stroke}" ${extra}/>`;
+  const text=(x,y,s,cl="",extra="")=>`<text x="${x}" y="${y}" class="${cl}" ${extra}>${esc(s)}</text>`;
+  const center=(x,y,s,cl="",extra="")=>text(x,y,s,cl,`text-anchor="middle" ${extra}`);
+  const path=(d,cl="route",extra="")=>`<path d="${d}" class="${cl}" ${extra}/>`;
+  const group=(id,html)=>`<g id="${id}">${html}</g>`;
+  const ring=(x,y,w,h)=>rect(x,y,w,h,"none","#ffd400",7,'class="focus-ring"');
+  const icon=(key,x,y,size=32,color="#2f5fb8")=>`<use href="#i-${key}" x="${x}" y="${y}" width="${size}" height="${size}" fill="none" stroke="${color}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>`;
+  const world=content=>`<svg class="diagram tech" viewBox="0 0 1000 400" role="img" xmlns="http://www.w3.org/2000/svg"><defs>
+  <linearGradient id="kernel-gradient" x2="0" y2="1"><stop stop-color="#363e50"/><stop offset="1" stop-color="#252b37"/></linearGradient>
+  <linearGradient id="metal" x2="0" y2="1"><stop stop-color="#f1f5fa"/><stop offset=".5" stop-color="#b8c4d4"/><stop offset="1" stop-color="#e0e8f1"/></linearGradient>
+  <pattern id="hatch" width="7" height="7" patternUnits="userSpaceOnUse"><path d="M0 7 7 0" stroke="#e1b7b4" stroke-width="1.3"/></pattern>
+  <marker id="arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M0 0 7 3.5 0 7Z" fill="#82a9d6"/></marker>
+  <marker id="arrow-green" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M0 0 7 3.5 0 7Z" fill="#7ed1b8"/></marker>
+  <marker id="arrow-dark" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M0 0 7 3.5 0 7Z" fill="#687b94"/></marker>
+  </defs>${content}</svg>`;
+  function kernel(x,y,w,h,label="KERNEL") {
+    return rect(x,y,w,h,"url(#kernel-gradient)","#1c2330",11)+text(x+14,y+20,label,"k-label")+path(`M${x+13} ${y+28}h${w-26}`,"", 'stroke="#536075" stroke-width="1"');
+  }
+  function term(x,y,w,h,lines,compact=false) {
+    return rect(x,y,w,h,"#202630","#16181d",8)+rect(x+1,y+1,w-2,22,"#394352","none",7)+text(x+12,y+16,"TERMINAL","k-label")+
+      [0,1,2].map(i=>rect(x+w-44+i*11,y+8,6,6,"#aab5c9","none",2)).join("")+
+      lines.map((line,i)=>text(x+14,y+(compact?38:43)+i*(compact?19:24),line,"mono k-text")).join("");
+  }
+  function proc(x,y,w,h,name,pid,opts={}) {
+    const {fds=["Terminal","Terminal","Terminal"],active=-1,detail="",ended=false,focus=false}=opts;
+    let s=rect(x,y,w,h,ended?"#eff1f4":"#fff","#9daab9",9)+rect(x+1,y+1,w-2,29,ended?"#e1e5ea":"#e9eef5","none",8)+
+      text(x+12,y+21,name,"title")+text(x+w-12,y+20,`PID ${pid}`,"mono tiny",'text-anchor="end" fill="#5e6d80"');
+    const tx=x+12,ty=y+38,tw=w-24,rows=opts.socket?4:3,rh=opts.socket?17:21;
+    s+=text(tx,ty+10,"FD","micro")+text(tx+41,ty+10,"ZIEL","micro");
+    for(let i=0;i<rows;i++){
+      const ry=ty+15+i*rh;
+      s+=group(opts.id?opts.id+"-fd"+i:"fd-"+pid+"-"+i,rect(tx,ry,tw,rh-1,(i===active||opts.socket&&i===3)?"#fff1a8":"#f5f7fa","#d3dae4",2)+text(tx+9,ry+rh-6,i,"mono tiny")+text(tx+42,ry+rh-6,i===3?"Socket":fds[i],"tiny"));
+    }
+    if(detail)s+=text(x+12,y+h-8,detail,"bold tiny");
+    if(focus)s+=ring(x-3,y-3,w+6,h+6);
+    return s;
+  }
+  function packet(x,y,label,color="blue",id="") {
+    let reply=color==="green";
+    return `<g ${id?`id="${id}"`:""}>${rect(x,y,78,26,reply?"#d9f6eb":"#dcecff",reply?"#56a992":"#5484b8",4)}${center(x+39,y+18,label,"mono tiny")}</g>`;
+  }
+  function envelope(x,y,label,id="") {
+    return `<g ${id?`id="${id}"`:""}>${rect(x,y,105,34,"#ffedbd","#d99d31",4)}${path(`M${x+6} ${y+3}l46 18 47 -18`,"",'stroke="#c98d30" stroke-width="1" fill="none" opacity=".55"')}${center(x+52,y+23,label,"mono bold")}</g>`;
+  }
+  const pipeLabels=["Zeile 1","Zeile 2","Zeile 3"];
+  function pipeBuffer(k,focus) {
+    const x=342,y=258,w=316;
+    let s=rect(x-15,y-14,w+30,74,"url(#metal)","#8594a9",27)+rect(x,y,w,46,"#16212e","#a9b6c9",7);
+    for(let i=0;i<4;i++)s+=rect(x+4+i*78,y+5,74,36,"#445267","#8290a4",3);
+    if(k===2)pipeLabels.forEach((l,i)=>s+=packet(x+5+(2-i)*78,y+10,l,"blue","pipe-byte-"+i));
+    s+=text(x,y-23,"Schreibende","tiny k-text")+text(x+w,y-23,"Leseende","tiny k-text",'text-anchor="end"')+
+      center(500,343,"Ringpuffer · 64 KiB (typisch)","tiny k-text")+
+      path("M646 306v30q0 13-13 13H366q-13 0-13-13v-26","route",'stroke-dasharray="4 5" marker-end="url(#arrow)" opacity=".62"')+
+      group("pipe-direction",path("M374 321H625","route",'marker-end="url(#arrow)" stroke-width="4"')+center(500,317,"write → read","micro k-text")+(focus?ring(367,310,266,21):""));
+    return s;
+  }
+  function pipe(k,focus=false,marked=false) {
+    let s=term(18,9,964,63,k>=7?["$ cat test.txt | wc -l","3"]:["$ cat test.txt | wc -l"],true)+kernel(18,217,964,171);
+    if(k>=1){
+      s+=proc(38,76,280,132,"cat",421,{id:"cat",fds:["Terminal","Pipe · schreiben","Terminal"],active:1})+
+         proc(682,76,280,132,"wc -l",422,{id:"wc",fds:["Pipe · lesen","Terminal","Terminal"],active:0});
+      s+=path("M306 156H326V281H342","route",'marker-end="url(#arrow)"')+
+         path("M658 281H674V135H694","route",'marker-end="url(#arrow)"');
+      if(k>=1)s+=rect(370,82,260,120,"#f5f8fb","#a9b8ca",8)+text(385,103,"test.txt · Dateiinhalt","label")+["Zeile 1 ↵","Zeile 2 ↵","Zeile 3 ↵"].map((l,i)=>text(388,128+22*i,l,"mono")).join("");
+      if(k>=2)s+=rect(44,254,216,79,"#192534","#8194ad",7)+text(58,275,"write(1, …)","mono k-text")+text(58,302,"test.txt → Bytes","tiny k-text");
+      if(k>=3)s+=rect(740,249,216,90,"#192534","#8194ad",7)+text(756,272,"read(0, …)","mono k-text")+text(756,294,"Zeilenumbrüche","tiny k-text")+text(934,323,"3","title k-text",'id="counter" text-anchor="end"');
+    } else s+=center(500,139,"Shell","title")+center(500,164,"pipe()","mono")+path("M500 172V216","",'stroke="#687b94" stroke-width="2.5" marker-end="url(#arrow-dark)"');
+    s+=pipeBuffer(k,focus);
+    if(marked)s+=group("pipe-result",rect(366,355,268,25,"#fff1a8","none",5)+center(500,373,"Eine Richtung · Systemaufrufe","tiny bold"));
+    return s;
+  }
+  function move(label,points,duration,opts={}) {
+    const node=document.createElement("span");node.className="byte "+(opts.type||"");node.textContent=label;
+    const w=opts.w||78,h=opts.h||26;
+    Object.assign(node.style,{width:w+"px",height:h+"px",left:"0",top:"0"});
+    view.append(node);
+    let distances=[0];for(let i=1;i<points.length;i++)distances.push(distances[i-1]+Math.hypot(points[i][0]-points[i-1][0],points[i][1]-points[i-1][1]));
+    const total=distances.at(-1)||1;
+    animate(node,points.map(([x,y],i)=>({transform:`translate(${x-w/2}px,${y-h/2}px)`,offset:distances[i]/total})),{duration,easing:"linear",fill:"forwards"});
+    later(duration,()=>{node.remove();opts.end?.();});
+  }
+
+    function overlay(which){
+      if(which==="direction")return `<div class="lupe-layer pipe-direction-lupe"><div class="lupe-dim"></div><div class="lupe-card"><div class="label">Lupe</div><h2>Pipe · Weg der Bytes</h2><div class="lupe-content"><div class="lupe-col"><div class="big" id="pipe-zoom">write → read</div><div class="fact">Eine Richtung</div><div class="fact">Derselbe Rechner · typischerweise verwandte Prozesse</div><div class="fact">write und read sind Systemaufrufe</div><div class="answer">Daten durch den Kernel</div></div></div></div></div>`;
+      return `<div class="lupe-layer pipe-compare"><div class="lupe-dim"></div><div class="lupe-card"><div class="label">Lupe · Vergleich</div><h2>Zwei Wege für Daten zwischen Prozessen</h2><div class="lupe-content">
+        <div class="lupe-col"><h3>Shared Memory</h3><svg viewBox="0 0 350 70" aria-hidden="true"><rect x="5" y="5" width="95" height="30" rx="5" fill="#e8f0fc" stroke="#2f5fb8"/><rect x="250" y="5" width="95" height="30" rx="5" fill="#f1eafa" stroke="#7a4fd0"/><text x="52" y="25" text-anchor="middle">A</text><text x="298" y="25" text-anchor="middle">B</text><path d="M52 35v20h65m181-20v20h-65" stroke="#167969" fill="none" stroke-width="3"/><rect x="117" y="43" width="116" height="25" rx="4" fill="#e4f5ef" stroke="#167969"/><text x="175" y="61" text-anchor="middle">RAM</text></svg>
+        <div class="fact">Daten im gemeinsamen RAM</div><div class="fact">Zugriff ohne Systemaufruf, kein Kopieren</div><div class="fact">Du synchronisierst selbst.</div></div>
+        <div class="lupe-col"><h3>Pipe</h3><svg viewBox="0 0 350 70" aria-hidden="true"><rect x="5" y="21" width="62" height="32" rx="5" fill="#e8f0fc" stroke="#2f5fb8"/><rect x="283" y="21" width="62" height="32" rx="5" fill="#e8f0fc" stroke="#2f5fb8"/><text x="36" y="42" text-anchor="middle">A</text><text x="314" y="42" text-anchor="middle">B</text><rect x="112" y="15" width="126" height="44" rx="6" fill="#2b303b"/><text x="175" y="42" text-anchor="middle" fill="white">Kernel-Puffer</text><path d="M67 37h45m126 0h45m-7-5 7 5-7 5m-171-10 7 5-7 5" stroke="#2f5fb8" fill="none" stroke-width="2.5"/><text x="88" y="18" font-size="12" text-anchor="middle">write</text><text x="260" y="18" font-size="12" text-anchor="middle">read</text></svg>
+        <div class="fact">write kopiert hinein, read kopiert heraus · eine Richtung</div><div class="fact">Kernel regelt Reihenfolge und Warten:</div><div class="fact">Leer → read wartet · voll → write wartet (blockierend)</div></div>
+      </div></div></div>`;
+    }
+    function render(s){return world(pipe(s.k,!!s.pipeFocus,!!s.marked))+(s.op?overlay(s.op):"");}
+    function play(before,after){
+      if(after.op){view.insertAdjacentHTML("beforeend",overlay(after.op));fade(view.querySelector(".lupe-dim"),350);fade(view.querySelector(".lupe-card"),350);
+        if(after.op==="direction"){
+          const dst=$("pipe-zoom"),facts=[...view.querySelectorAll(".pipe-direction-lupe .fact")],answer=view.querySelector(".pipe-direction-lupe .answer");
+          dst.style.visibility="hidden";[...facts,answer].forEach(n=>n.style.opacity="0");
+          const fl=fly($("pipe-direction"),dst,"write → read",{startWidth:130,startHeight:28,startFont:15,endFont:38,duration:620});
+          later(620,()=>{fl.remove();dst.style.visibility="visible";});
+          facts.forEach((n,i)=>later(700+i*140,()=>{n.style.opacity="1";fade(n,250);}));
+          later(1180,()=>{answer.style.opacity="1";fade(answer,250);});later(1470,settle);return;
+        }
+        later(720,settle);return;}
+      if(before.op){
+        const layer=view.querySelector(".lupe-layer"),answer=layer.querySelector(".answer"),b=bounds(answer);
+        ipcDraw(after);const result=$("pipe-result");result.style.opacity="0";view.insertAdjacentHTML("beforeend",overlay(before.op));
+        fadeOut(view.querySelector(".lupe-layer"),350);
+        const ghost=document.createElement("span");ghost.style.cssText=`position:absolute;left:${b.x}px;top:${b.y}px;width:${b.w}px;height:${b.h}px;`;view.append(ghost);
+        fly(ghost,result,"Daten durch den Kernel",{startFont:21,endFont:13,endWidth:190,endHeight:28,duration:700});
+        later(710,()=>{ipcDraw(after);pulseNode($("pipe-result"));});later(1340,settle);return;
+      }
+      if(after.pipeFocus){ipcDraw(after);pulseRings();later(720,settle);return;}
+      if(after.k===2){
+        ipcDraw(after);pipeLabels.forEach((label,i)=>{const dest=$("pipe-byte-"+i);dest.style.opacity="0";later(i*420,()=>move(label,[[180,156],[326,156],[326,281],[342,281],[386+(2-i)*78,281]],880,{end:()=>dest.style.opacity="1"}));});later(1850,settle);return;
+      }
+      if(after.k===3&&before.k===2){
+        ipcDraw(before);view.querySelector(".tech").insertAdjacentHTML("beforeend",rect(740,249,216,90,"#192534","#8194ad",7)+text(756,272,"read(0, …)","mono k-text")+text(756,294,"Zeilenumbrüche","tiny k-text")+text(934,323,"0","title k-text",'id="counter" text-anchor="end"'));
+        pipeLabels.forEach((label,i)=>later(i*420,()=>{$("pipe-byte-"+i).style.opacity="0";move(label,[[386+(2-i)*78,281],[658,281],[674,281],[674,135],[820,135]],850,{end:()=>$("counter").textContent=String(i+1)});}));
+        later(1800,settle);return;
+      }
+      ipcDraw(after);later(400,settle);
+    }
+    return {render,play};
+  })();
+  function ipcDraw(s){view.innerHTML=s.fdStop?fdInterlude(s):s.callStop?callInterlude(s.callStop,s.stopStep):s.mode==="pipe"?pipeScene.render(s):svgWorld(s)+lupeHTML(s);}
+  function reveal(node,visible){node.classList.toggle("on",visible);node.setAttribute("aria-hidden",String(!visible));}
+  function renderSteps(scene,k){scene.querySelectorAll("[data-from]").forEach(node=>reveal(node,k>=+node.dataset.from));}
+  function draw(part,state,instant=false,idle=true){
+    if(instant)stage.classList.add("instant");
+    scenes.forEach(scene=>reveal(scene,scene.dataset.scene===part.scene));
+    const scene=scenes.find(item=>item.dataset.scene===part.scene);
+    if(part.scene==="ipc")ipcDraw(state);else renderSteps(scene,state.k);
+    if(instant){void stage.offsetWidth;stage.classList.remove("instant");}
+  }
+  const go=label=>({label});
+  function buildPart(title,initial,intro){
+    let state=copy(initial);
+    const part={title,scene:"ipc",initial:copy(initial),intro,steps:[]};
+    function add(say,patch,motion){
+      state={...state,...patch};
+      part.steps.push({say,patch:copy(state),...(motion?{motion:go(motion)}:{})});
+    }
+    return {part,add};
+  }
+  function stops(builder,kind,steps,exit){
+    steps.forEach((say,i)=>builder.add(say,{callStop:kind,stopStep:i+1},i?"Weiter":"Zwischenstopp"));
+    builder.add(exit,{callStop:null,stopStep:0},"Zurück zum Bild");
+  }
+  const base={aVal:1,bVal:1,focus:[],lupe:null,aFd:false,bFd:false,aMap:false,bMap:false,object:false,sized:false,resident:false,idle:false,out:false,warning:false,note:false,blocked:false};
+  const f=buildPart("Zwei Prozesse, zwei getrennte Speicher",{...base,mode:"fork",child:false,line:0},
+    "Ein Prozess besitzt seinen eigenen virtuellen Adressraum. Die Variable <code>x</code> liegt in seinem Datenspeicher.");
+  f.add("<code>fork()</code> erzeugt den Child-Prozess mit einer Kopie des Adressraums. Beide haben ihr eigenes <code>x</code>.",{child:true,line:1},"fork");
+  f.add("Der Child-Prozess erhöht nur sein eigenes <code>x</code> auf 2.",{bVal:2,line:2},"Child: ++x");
+  f.add("Der Parent-Prozess verringert nur sein eigenes <code>x</code> auf 0.",{aVal:0,line:3},"Parent: --x");
+  f.add("Die beiden Ausgaben haben unterschiedliche Werte. Ihre Reihenfolge ist nicht festgelegt.",{out:true},"Ausgabe");
+  f.add("Schau auf die beiden physischen Datenrahmen.",{focus:["aFrame","bFrame"]},"Fokus");
+  f.add("Gleicher Variablenname, aber zwei getrennte Speicherbereiche.",{lupe:"fork"},"Lupe");
+  f.add("Beide Werte bleiben unabhängig voneinander.",{lupe:null,focus:[]},"Zurück");
+  f.add("Parent erreicht nur seine eigenen RAM-Bereiche. Auf den Speicher des Child kommt er nicht: Zum Reden brauchen sie Interprozesskommunikation (IPC).",{blocked:true},"Zugriff?");
+  const h=buildPart("Shared Memory: was passiert im Hintergrund?",{...base,mode:"shared",cmd:null,actor:"a"},
+    "Zwei Prozesse haben getrennte Adressräume. Wie können sie trotzdem denselben Speicher verwenden?");
+  h.add("Ein Prozess greift auf Dateien und Geräte nicht direkt zu: Das läuft über den Kernel.",{fdStop:1},"Zwischenstopp");
+  h.add("Normalerweise startet jeder Prozess mit diesen drei Dateideskriptoren: Eingabe (stdin), Ausgabe (stdout) und Fehlerausgabe (stderr).",{fdStop:2},"Standard-fds");
+  h.add("Wie bei der Garderobe behältst du nur die Nummer; das eigentliche Objekt bleibt beim Kernel.",{fdStop:3},"Lupe");
+  h.add("<code>shm_open</code> öffnet das Objekt über den Kernel. Prozess A übergibt <code>\"/zahlen\"</code> als Namen an den Kernel. Der Name beginnt mit einem Schrägstrich.",{fdStop:4},"Systemaufruf");
+  h.add("Der Kernel sucht <code>/zahlen</code> in <code>/dev/shm</code>. Weil der Name fehlt, legt <code>O_CREAT</code> ein leeres Objekt mit den Rechten <code>0600</code> an.",{fdStop:5},"Objekt anlegen");
+  h.add("Der Kernel legt einen Eintrag für die offene Datei an: <code>O_RDWR</code> erlaubt Lesen und Schreiben, die Position beginnt bei 0.",{fdStop:6},"Offene Datei");
+  h.add("Die Nummern 0, 1 und 2 sind belegt. Der Kernel nimmt die kleinste freie Nummer: 3.",{fdStop:7},"fd vergeben");
+  h.add("Der Kernel liefert die 3 zurück. Mit dieser Nummer sprichst du das Objekt ab jetzt an.",{fdStop:8},"Rückgabewert");
+  h.add("Dateien, Pipes und Sockets nutzen dasselbe Prinzip. Gleich siehst du das Ganze im großen Bild.",{fdStop:9},"Ausblick");
+  h.add("Zurück zum Bild: A kann das Objekt jetzt mit <code>shm_open</code> anlegen.",{fdStop:0},"Zurück zum Bild");
+  h.add("<code>shm_open</code> legt ein benanntes Speicherobjekt an und liefert einen Dateideskriptor: hier die Nummer 3.",{cmd:"openA",actor:"a",object:true,aFd:true},"shm_open");
+  stops(h,"size",[
+    "Der Parameter <code>fd</code> ist die Nummer 3 in der fd-Tabelle von A.",
+    "Über die offene Datei erreicht der Kernel das leere Speicherobjekt.",
+    "<code>4096</code> setzt die neue Größe in Byte: 4 KiB.",
+    "Der Platz ist vorgemerkt; der RAM-Rahmen wird beim Zugriff tatsächlich belegt."
+  ],"Zurück zur Ausgangsszene: Das Objekt hat noch 0 Byte.");
+  h.add("<code>ftruncate</code> gibt dem Objekt eine Größe von 4 KiB. Der RAM-Seitenrahmen wird beim Zugriff tatsächlich belegt.",{cmd:"size",sized:true},"ftruncate");
+  stops(h,"map",[
+    "<code>NULL</code>: Der Kernel sucht eine freie Stelle zwischen Heap und Stack.",
+    "<code>4096</code>: An der Stelle entsteht Platz für 4 KiB.",
+    "<code>PROT_READ | PROT_WRITE</code>: Du darfst in dem Bereich lesen und schreiben.",
+    "<code>MAP_SHARED</code>: Andere Einblendungen sehen deine Änderungen. Bei <code>MAP_PRIVATE</code> bleiben Änderungen privat.",
+    "<code>fd</code> wählt das bereits geöffnete Objekt aus.",
+    "<code>0</code>: Der Bereich wird ab Byte 0 mit dem Objekt und seinem RAM verbunden.",
+    "Der Rückgabewert ist die Startadresse <code>p</code>. Danach ist <code>p[0]</code> gewöhnlicher Speicherzugriff."
+  ],"Zurück zur Ausgangsszene: A hat noch keine Shared-Einblendung.");
+  h.add("<code>mmap</code> blendet den Bereich in deinen Adressraum ein. Der Zeiger <code>p</code> zeigt auf die virtuelle Startadresse.",{cmd:"map",aMap:true},"mmap · A");
+  stops(h,"openB",[
+    "B sucht denselben Namen <code>/zahlen</code>.",
+    "<code>O_RDWR</code> erlaubt Lesen und Schreiben. Ohne <code>O_CREAT</code> muss das Objekt schon existieren.",
+    "Der Modus <code>0</code> hat hier keine Wirkung, da B kein Objekt anlegt.",
+    "B bekommt seine eigene kleinste freie Nummer: zufällig ebenfalls 3. Beide Verweise führen zum selben Objekt."
+  ],"Zurück zur Ausgangsszene: B hat das Objekt noch nicht geöffnet.");
+  h.add("B öffnet denselben Namen. Seine eigene fd-Tabelle verweist auf dasselbe Kernelobjekt.",{cmd:"openB",actor:"b",bFd:true},"shm_open · B");
+  h.add("B blendet den Bereich mit den gleichen Parametern wie A ein: eigene Adresse, derselbe gemeinsame Speicher.",{cmd:"map",bMap:true},"mmap · B");
+  h.add("Schau auf die beiden Shared-Bereiche und den gemeinsamen Seitenrahmen.",{focus:["aShared","bShared","sharedFrame"]},"Fokus");
+  h.add("Beide Abbildungen führen auf dieselbe Seite des Speicherobjekts – bei Belegung auf denselben RAM-Rahmen.",{lupe:"shared"},"Lupe");
+  h.add("Die zwei virtuellen Adressen bleiben verschieden; der Speicher dahinter ist gemeinsam.",{lupe:null,focus:[]},"Zurück");
+  h.add("A schreibt 42 über seinen Zeiger in die gemeinsame Seite. Beim eigentlichen Datentransfer ist kein Kernelaufruf nötig.",{cmd:"write",actor:"a",value:42,resident:true,idle:true},"Schreiben");
+  h.add("B liest die 42 aus derselben Seite. Kein Systemaufruf für den Datenaustausch und keine Kopie zwischen Prozessen: deshalb ist Shared Memory besonders schnell.",{cmd:"read",actor:"b",out:true},"Lesen");
+  h.add("Shared Memory synchronisiert Zugriffe nicht automatisch. Wenn du gleichzeitig schreibst, brauchst du z. B. Semaphore.",{warning:true});
+  stops(h,"clean",[
+    "<code>p</code> ist die Startadresse des eingeblendeten Bereichs.",
+    "<code>4096</code> ist die Länge, die ausgeblendet werden soll.",
+    "A blendet den Bereich aus. B hat weiterhin Zugriff.",
+    "B blendet ebenfalls aus. Beide schließen ihre Dateideskriptoren; das benannte Objekt bleibt.",
+    "<code>shm_unlink</code> löscht den Namen <code>/zahlen</code>.",
+    "Erst ohne offene Referenzen und Einblendungen wird der RAM freigegeben."
+  ],"Zurück zur Ausgangsszene: Beide Prozesse haben den Bereich noch eingeblendet.");
+  h.add("<code>munmap</code> entfernt in beiden Prozessen die Einblendung. Das benannte Objekt bleibt bestehen.",{cmd:"unmap",actor:"both",aMap:false,bMap:false,idle:false,warning:false,out:false},"munmap");
+  h.add("Beide schließen ihren Dateideskriptor. Der Name hält das Objekt noch am Leben.",{cmd:"close",aFd:false,bFd:false},"close");
+  h.add("<code>shm_unlink</code> löscht den Namen. Ohne offene Referenzen und Abbildungen kann der Speicher freigegeben werden.",{cmd:"unlink",actor:"a",object:false,sized:false,resident:false,value:null},"shm_unlink");
+  const pipePart=buildPart("Pipe: der andere Weg",{...base,mode:"pipe",k:0,callStop:"pipe",stopStep:1},
+    "Für einen Datenstrom brauchst du eine Pipe. Das Array <code>fd</code> nimmt zwei Nummern auf.");
+  [
+    "Der Kernel erzeugt den Ringpuffer (typisch 64 KiB).",
+    "Die kleinste freie Nummer 3 bezeichnet das Leseende: <code>fd[0]</code>.",
+    "Die nächste freie Nummer 4 bezeichnet das Schreibende: <code>fd[1]</code>.",
+    "Die Shell macht genau das und verbindet stdout von cat mit dem Schreibende und stdin von wc mit dem Leseende."
+  ].forEach((say,i)=>pipePart.add(say,{stopStep:i+2},"Weiter"));
+  pipePart.add("Die Shell legt mit <code>pipe()</code> einen Ringpuffer im Kernel an. Die typische Kapazität beträgt 64 KiB.",{callStop:null,stopStep:0,k:0},"Zur Shell");
+  pipePart.add("Der Pipe-Operator verbindet stdout (fd 1) von <code>cat</code> mit stdin (fd 0) von <code>wc</code>.",{k:1});
+  pipePart.add("<code>cat</code> übergibt die Bytes aus <code>test.txt</code> mit <code>write(1, …)</code> an den Kernel.",{k:2},"Schreiben");
+  pipePart.add("<code>wc</code> liest mit <code>read(0, …)</code> aus dem Puffer und zählt die Zeilenumbrüche.",{k:3},"Lesen");
+  pipePart.add("Verfolge die Richtung der Bytes vom Schreibende zum Leseende.",{pipeFocus:true},"Fokus");
+  pipePart.add("Eine Pipe überträgt Bytes in eine Richtung. Schau dir den Weg durch den Kernel an.",{op:"direction"},"Lupe");
+  pipePart.add("Die Shell nutzt eine unbenannte Pipe zwischen ihren Kindprozessen.",{op:null,pipeFocus:false,marked:true},"Markieren");
+  pipePart.add("<code>wc -l</code> schreibt die Anzahl der Zeilenumbrüche auf sein stdout: 3.",{k:7});
+  pipePart.add("Bei Shared Memory greifst du direkt auf gemeinsames RAM zu. Bei der Pipe kopiert der Kernel die Bytes in den Puffer und wieder heraus; er regelt das Warten.",{op:"compare"},"Vergleich");
+  const parts=[f.part,h.part,pipePart.part,{title:"Merke",scene:"summary",initial:{k:0},
+    intro:"Jeder Prozess hat seinen eigenen Speicher. <code>fork</code> erzeugt einen Prozess mit eigenem Adressraum; für den Austausch brauchst du IPC.",
+    steps:[
+      {patch:{k:1},say:"<code>shm_open</code> liefert einen Dateideskriptor. Damit gibst du dem Objekt eine Größe und blendest es ein."},
+      {patch:{k:2},say:"Shared Memory ermöglicht Zugriff auf dieselben RAM-Seiten ohne Kopieren zwischen Prozessen. Synchronisieren musst du selbst."},
+      {patch:{k:3},say:"Eine Pipe verbindet zwei Dateideskriptoren: ein Leseende und ein Schreibende. Die Bytes laufen in einer Richtung durch den Kernel."}
+    ]}];
+  const lesson=parts.map(part=>{
+    let state=part.initial;
+    const frames=[{say:part.intro,state,motion:part.introMotion}];
+    for(const step of part.steps){state={...state,...step.patch};frames.push({...step,state});}
+    return {...part,frames};
+  });
+
+  /* ---------- Spotlight and motions (the Bankier engine's WAAPI + pausable timers) ---------- */
+  function bounds(node){
+    const r=node.getBoundingClientRect(),sr=stage.getBoundingClientRect(),scale=sr.width/1000;
+    return {x:(r.left-sr.left)/scale,y:(r.top-sr.top)/scale,w:r.width/scale,h:r.height/scale};
+  }
+  function fly(source,dest,html,options={}){
+    const s=bounds(source),t=bounds(dest),box=document.createElement("span");box.className="flight m";box.innerHTML=html;
+    const tw=options.endWidth||t.w,th=options.endHeight||t.h,sw=options.startWidth||s.w,sh=options.startHeight||s.h;
+    const x1=s.x+s.w/2-sw/2,y1=s.y+s.h/2-sh/2,x2=t.x+t.w/2-tw/2,y2=t.y+t.h/2-th/2;
+    Object.assign(box.style,{left:x1+"px",top:y1+"px",width:sw+"px",height:sh+"px",fontSize:(options.startFont||24)+"px"});
+    view.append(box);
+    animate(box,[{left:x1+"px",top:y1+"px",width:sw+"px",height:sh+"px",fontSize:(options.startFont||24)+"px"},
+      {left:x2+"px",top:y2+"px",width:tw+"px",height:th+"px",fontSize:(options.endFont||60)+"px"}],
+      {duration:options.duration||550,easing:"cubic-bezier(.25,.65,.35,1)",fill:"forwards"});
+    return box;
+  }
+  function fade(node,ms=420){if(node)animate(node,[{opacity:0},{opacity:1}],{duration:ms,fill:"both"});}
+  function fadeOut(node,ms=360){if(node)animate(node,[{opacity:1},{opacity:0}],{duration:ms,fill:"both"});}
+  function drawLine(id,ms=650){
+    const el=$(id);if(!el)return;
+    // Draw a continuous temporary copy, preserving the final dashed mapping for not-yet-resident pages.
+    const len=el.getTotalLength(),cl=el.cloneNode();cl.removeAttribute("id");cl.removeAttribute("stroke-dasharray");
+    el.parentNode.append(cl);el.style.opacity="0";
+    animate(cl,[{strokeDasharray:`${len} ${len}`,strokeDashoffset:len},{strokeDasharray:`${len} ${len}`,strokeDashoffset:0}],{duration:ms,easing:"ease-in-out",fill:"both"});
+    later(ms,()=>{cl.remove();el.style.opacity="1";});
+  }
+  function pulseRings(){view.querySelectorAll(".focus-ring").forEach(n=>animate(n,[{opacity:.55,strokeWidth:2.5},{opacity:1,strokeWidth:5.5},{opacity:1,strokeWidth:3.5}],{duration:700,easing:"ease-in-out"}));}
+  function pulseNode(node){if(node)animate(node,[{opacity:.62},{opacity:1},{opacity:.8},{opacity:1}],{duration:600,easing:"ease-in-out"});}
+  function signal(id,reverse,label,ms=900){
+    const wire=$(id),svg=view.querySelector(".world"),len=wire.getTotalLength(),ns="http://www.w3.org/2000/svg";
+    const token=document.createElementNS(ns,"g");token.innerHTML=rect(-22,-13,44,26,"#fff1a8","#c29d00",5,'stroke-width="1.6"')+txt(0,6,label,"signal-value mono",'text-anchor="middle"');
+    svg.append(token);
+    const n=48,points=Array.from({length:n+1},(_,i)=>{const p=wire.getPointAtLength(len*(reverse?1-i/n:i/n));return{transform:`translate(${p.x}px,${p.y}px)`,offset:i/n};});
+    animate(token,points,{duration:ms,easing:"linear",fill:"both"});
+    later(ms,()=>token.remove());
+  }
+  function playLupe(after){
+    view.insertAdjacentHTML("beforeend",lupeHTML(after));
+    const layer=view.querySelector(".lupe-layer"),dim=layer.querySelector(".lupe-dim");
+    fade(dim,350);
+    const card=layer.querySelector(".lupe-card,.shared-explanation");fade(card,350);
+    const shared=after.lupe==="shared";
+    if(shared)fade(layer.querySelector(".spotlight-svg"),350);
+    const a=$("zoom-a"),b=$("zoom-b");a.style.visibility=b.style.visibility="hidden";
+    const final=layer.querySelector(".lupe-end,.zoom-result");final.style.opacity="0";
+    const heading=shared?layer.querySelector("h2"):null;if(heading)heading.style.opacity="0";
+    later(240,()=>{
+      const fa=fly($(shared?"a-shared":"a-frame-data-val"),a,shared?"0x7f3a…":"0",{startWidth:shared?115:36,startHeight:27,endFont:shared?20:64});
+      const fb=fly($(shared?"b-shared":"b-frame-data-val"),b,shared?"0x7f91…":"2",{startWidth:shared?115:36,startHeight:27,endFont:shared?20:64});
+      later(560,()=>{fa.remove();fb.remove();a.style.visibility=b.style.visibility="visible";});
+    });
+    later(850,()=>{final.style.opacity="1";animate(final,[{opacity:0,transform:"scale(.86)"},{opacity:1,transform:"scale(1.04)"},{opacity:1,transform:"scale(1)"}],{duration:330,fill:"both"});if(heading){heading.style.opacity="1";fade(heading,300);}});
+    later(1260,settle);
+  }
+  function playInsert(before,after){
+    const layer=view.querySelector(".lupe-layer");
+    const shared=before.lupe==="shared";
+    const flights=shared?[
+      fly($("zoom-a"),$("a-shared"),"0x7f3a…",{startFont:20,endFont:13,endWidth:95,endHeight:23,duration:650}),
+      fly($("zoom-b"),$("b-shared"),"0x7f91…",{startFont:20,endFont:13,endWidth:95,endHeight:23,duration:650})
+    ]:[
+      fly($("zoom-a"),$("a-frame-data-val"),"0",{startFont:64,endFont:23,endWidth:34,endHeight:28,duration:650}),
+      fly($("zoom-b"),$("b-frame-data-val"),"2",{startFont:64,endFont:23,endWidth:34,endHeight:28,duration:650})
+    ];
+    fadeOut(layer,350);
+    later(650,()=>{flights.forEach(x=>x.remove());ipcDraw(after);pulseNode($(shared?"shared-frame":"a-frame-data"));if(!shared)pulseNode($("b-frame-data"));});
+    later(1300,settle);
+  }
+
+  function fdPacket(label,x1,y1,x2,y2,w,ms=720){
+    const ns="http://www.w3.org/2000/svg", token=document.createElementNS(ns,"g");
+    token.innerHTML=rect(-w/2,-15,w,30,"#fff1a8","#c29d00",5,'stroke-width="1.6"')+
+      txt(0,6,label,"mono bold",'text-anchor="middle" style="font-size:16px"');
+    view.querySelector(".world").append(token);
+    animate(token,[{transform:`translate(${x1}px,${y1}px)`},{transform:`translate(${x2}px,${y2}px)`}],
+      {duration:ms,easing:"ease-in-out",fill:"both"});
+    later(ms,()=>token.remove());
+  }
+  function playFdStop(before,after){
+    const k=after.fdStop;
+    if(!before.fdStop||!k){
+      fadeOut(view,400);
+      later(400,()=>{ipcDraw(after);fade(view,400);});
+      later(810,settle);return;
+    }
+    if(k===2){
+      ipcDraw(after);
+      for(let i=0;i<3;i++){
+        const nodes=["fd-row-","fd-entry-","fd-in-","fd-out-"].map(id=>$(id+i));
+        nodes.forEach(n=>n.style.opacity="0");
+        later(i*420,()=>{
+          nodes.slice(0,2).forEach(n=>{n.style.opacity="1";fade(n,220);});
+          nodes.slice(2).forEach(n=>{n.style.opacity="1";drawLine(n.id,350);});
+        });
+      }
+      later(1300,settle);return;
+    }
+    if(k===3){
+      ipcDraw(after);fade(view.querySelector(".lupe-dim"),350);
+      fade(view.querySelector(".lupe-card"),350);
+      const number=$("fd-ticket-number");number.style.visibility="hidden";
+      const token=fly($("fd-index-3"),number,"3",{startWidth:34,startHeight:34,startFont:22,endWidth:62,endHeight:62,endFont:60,duration:600});
+      later(600,()=>{token.remove();number.style.visibility="visible";});
+      later(760,settle);return;
+    }
+    if(k===4){
+      fadeOut(view.querySelector(".lupe-layer"),350);
+      later(350,()=>{ipcDraw(after);fade($("fd-call"),250);fdPacket("shm_open",185,113,503,113,128,780);});
+      later(1150,settle);return;
+    }
+    ipcDraw(after);
+    if(k===5){
+      const created=$("fd-created"),foot=$("fd-foot");
+      created.style.opacity=foot.style.opacity="0";
+      fade($("fd-folder"),250);
+      fdPacket('"/zahlen"',503,113,858,250,112,640);
+      later(640,()=>{
+        const svg=view.querySelector(".world"), ns="http://www.w3.org/2000/svg", message=document.createElementNS(ns,"g");
+        message.innerHTML=txt(858,296,"Name nicht vorhanden","bold",'text-anchor="middle" style="font-size:15px;fill:#a52a21"');
+        svg.append(message);fade(message,180);
+        later(420,()=>{message.remove();created.style.opacity=foot.style.opacity="1";fade(created,350);fade(foot,350);});
+      });
+      later(1450,settle);return;
+    }
+    if(k===6){fade($("fd-entry-3"),320);drawLine("fd-out-3",620);fade($("fd-foot"),320);later(700,settle);return;}
+    if(k===7){fade($("fd-row-3"),320);drawLine("fd-in-3",620);fade($("fd-foot"),320);later(700,settle);return;}
+    if(k===8){
+      const result=$("fd-return"),foot=$("fd-foot");result.style.opacity=foot.style.opacity="0";
+      fdPacket("3",503,113,144,113,44,680);
+      later(680,()=>{result.style.opacity=foot.style.opacity="1";fade(result,220);fade(foot,220);});
+      later(950,settle);return;
+    }
+    if(k===9){
+      fade($("fd-foot"),350);
+      ["fd-terminal","fd-disk","fd-object"].forEach(id=>{
+        const node=$(id);
+        animate(node,[{filter:"drop-shadow(0 0 0px #ffd400)"},{filter:"drop-shadow(0 0 7px #ffd400)"},{filter:"drop-shadow(0 0 0px #ffd400)"}],{duration:850,easing:"ease-in-out"});
+      });
+      later(900,settle);return;
+    }
+  }
+  function playScene(part,before,after,repeat){
+    if(before.fdStop||after.fdStop){playFdStop(before,after);return;}
+    if(before.callStop||after.callStop){
+      if(before.callStop!==after.callStop){
+        fadeOut(view,350);later(350,()=>{ipcDraw(after);fade(view,350);});later(720,settle);return;
+      }
+      ipcDraw(after);
+      const active=view.querySelector('.call-chip')?.parentNode;
+      if(active) pulseNode(view.querySelector('#stop-chip-'+(stopDefs[after.callStop].active[after.stopStep-1]??0)));
+      if(after.callStop==="size"&&after.stopStep===3){
+        const bar=$("size-bar");bar.style.transformOrigin="584px 251px";animate(bar,[{transform:"scaleX(0)"},{transform:"scaleX(1)"}],{duration:650,fill:"both"});
+      }else if(after.callStop==="size"&&after.stopStep===4)fade($("stop-reserve"),450);
+      else if(after.callStop==="map"&&after.stopStep===6)fade($("map-stop-link"),450);
+      else if(after.callStop==="map"&&after.stopStep===7)pulseNode($("map-stop-return"));
+      else if(after.callStop==="pipe"&&after.stopStep===3)fade($("pipe-array-0"),450);
+      else if(after.callStop==="pipe"&&after.stopStep===4)fade($("pipe-array-1"),450);
+      later(720,settle);return;
+    }
+    if(after.mode==="pipe"){pipeScene.play(before,after);return;}
+    if(after.lupe){playLupe(after);return;}
+    if(before.lupe){playInsert(before,after);return;}
+    if(after.mode==="fork"&&!before.child&&after.child){
+      ipcDraw(after);
+      const child=$("b-process");animate(child,[{transform:"translateX(-330px)",opacity:.55},{transform:"translateX(0)",opacity:1}],{duration:740,easing:"cubic-bezier(.2,.7,.25,1)",fill:"both"});
+      ["b-map-data","b-map-heap","b-map-stack","b-frame-data","b-frame-heap","b-frame-stack"].forEach(id=>{const n=$(id);n.style.opacity="0";});
+      later(740,()=>{["b-map-data","b-map-heap","b-map-stack","b-frame-data","b-frame-heap","b-frame-stack"].forEach(id=>{const n=$(id);n.style.opacity="1";fade(n,400);});drawLine("b-map-data-line",500);drawLine("b-map-heap-line",500);drawLine("b-map-stack-line",500);});
+      later(1350,settle);return;
+    }
+    if(after.mode==="fork"&&(before.aVal!==after.aVal||before.bVal!==after.bVal)){
+      const k=before.aVal!==after.aVal?"a":"b";
+      ipcDraw({...before,line:after.line});
+      signal(k+"-map-data-line",false,k==="a"?"−1":"+1",780);
+      later(790,()=>{ipcDraw(after);pulseNode($(k+"-frame-data"));});
+      later(1420,settle);return;
+    }
+    if(after.blocked&&!before.blocked){
+      ipcDraw(after);const b=$("barrier");drawLine("blocked-line",630);[...b.children].slice(1).forEach(n=>fade(n,620));later(650,()=>pulseNode(b));later(1300,settle);return;
+    }
+    if(after.focus.length){ipcDraw(after);pulseRings();later(760,settle);return;}
+    if(after.cmd==="write"&&before.cmd!=="write"){
+      ipcDraw({...before,cmd:after.cmd,actor:after.actor,idle:true});
+      signal("a-map-shared-line",false,"42",1000);
+      later(1010,()=>{ipcDraw(after);pulseNode($("shared-frame"));});
+      later(1640,settle);return;
+    }
+    if(after.cmd==="read"&&before.cmd!=="read"){
+      ipcDraw({...before,cmd:after.cmd,actor:after.actor});
+      signal("b-map-shared-line",true,"42",1000);
+      later(1010,()=>{ipcDraw(after);fade($("terminal"));});
+      later(1490,settle);return;
+    }
+    if(before.object&&!after.object){
+      ipcDraw({...before,cmd:after.cmd,actor:after.actor});
+      fadeOut($("shm-object"));fadeOut($("shared-frame"));fadeOut($("backing-link"));
+      later(370,()=>{ipcDraw(after);pulseNode($("shared-frame"));});later(1000,settle);return;
+    }
+    if(before.aMap&&!after.aMap){
+      ipcDraw({...before,cmd:after.cmd,actor:after.actor,warning:false,out:false,idle:false});
+      ["a-shared","b-shared","a-map-shared","b-map-shared","a-pointer","b-pointer"].forEach(id=>fadeOut($(id)));
+      later(370,()=>ipcDraw(after));later(700,settle);return;
+    }
+    if(before.aFd&&!after.aFd){ipcDraw({...before,cmd:after.cmd,actor:after.actor});["a-fd3","b-fd3","a-fd-link","b-fd-link"].forEach(id=>fadeOut($(id)));later(370,()=>ipcDraw(after));later(700,settle);return;}
+    ipcDraw(after);
+    if(!before.object&&after.object){fade($("shm-object"));fade($("a-fd3"));fade($("a-fd-link"),650);}
+    if(!before.sized&&after.sized){const fr=$("shared-frame");fr.style.transformBox="fill-box";fr.style.transformOrigin="center";animate(fr,[{opacity:.2,transform:"translateY(-35px) scale(.83)"},{opacity:1,transform:"translateY(0) scale(1)"}],{duration:700,easing:"ease-out",fill:"both"});fade($("backing-link"),650);pulseNode($("shm-object"));}
+    for(const k of ["a","b"]){
+      if(!before[k+"Fd"]&&after[k+"Fd"]&&before.object){fade($(k+"-fd3"));fade($(k+"-fd-link"),650);}
+      if(!before[k+"Map"]&&after[k+"Map"]){fade($(k+"-shared"));fade($(k+"-pointer"));drawLine(k+"-map-shared-line",730);}
+    }
+    if(!before.out&&after.out)fade($("terminal"));
+    later(850,settle);
+  }
+  /* ---------- Engine ---------- */
+  let partIndex = 0;
+  let frameIndex = 0;
+  let playback = null;
+  const dots = lesson.map((part, index) => {
+    const dot = document.createElement("button");
+    dot.type = "button";
+    dot.className = "dot";
+    dot.textContent = index + 1;
+    dot.title = part.title;
+    dot.setAttribute("aria-label", "Teil " + (index + 1) + " · " + part.title);
+    dot.addEventListener("click", () => jump(index, 0));
+    $("dots").append(dot);
+    return dot;
+  });
+
+  function lastMotion() {
+    const { frames } = lesson[partIndex];
+    for (let index = frameIndex; index >= 0; index--) if (frames[index].motion) return index;
+    return -1;
+  }
+
+  function updateUI(textFrame) {
+    const part = lesson[partIndex];
+    const frame = part.frames[frameIndex];
+    const nextFrame = part.frames[frameIndex + 1];
+    const button = $("next");
+    $("title").innerHTML = part.titleHtml || part.title;
+    $("progress").textContent = `Teil ${partIndex + 1} / ${lesson.length} · Schritt ${frameIndex + 1} / ${part.frames.length}`;
+    $("caption").innerHTML = (textFrame || frame).say;
+    $("prev").disabled = partIndex === 0 && frameIndex === 0;
+    $("again").disabled = lastMotion() < 0;
+    button.disabled = !playback && !nextFrame && partIndex === lesson.length - 1;
+    button.classList.toggle("play", !playback && !!nextFrame?.motion);
+    button.textContent = playback ? "Animation läuft …" :
+      nextFrame?.motion ? nextFrame.motion.label + " →" :
+      !nextFrame && partIndex < lesson.length - 1 ? "Nächster Teil →" : "Weiter →";
+    dots.forEach((dot, index) => {
+      if (index === partIndex) dot.setAttribute("aria-current", "step");
+      else dot.removeAttribute("aria-current");
+    });
+  }
+
+  function stop() {
+    clearTimeout(idleTimer);
+    idleTimer = null;
+    if (!playback) return;
+    playback.timers.forEach(clearTimeout);
+    playback.animations.forEach(animation => animation.cancel());
+    playback = null;
+
+  }
+
+  function settle(instant = false) {
+    stop();
+    const part = lesson[partIndex];
+    draw(part, part.frames[frameIndex].state, instant);
+    updateUI();
+  }
+
+  function later(ms, fn) { playback.timers.push(setTimeout(fn, ms)); }
+  function animate(node, frames, options) { playback.animations.push(node.animate(frames, options)); }
+
+  function play(index, repeat = false) {
+    stop();
+    const part = lesson[partIndex];
+    const frame = part.frames[index];
+    const previous = part.frames[index - 1] || { state: part.start };
+    if (!repeat) frameIndex = index;
+    if (reduceMotion.matches) return settle(true);
+    playback = { timers: [], animations: [] };
+    draw(part, previous.state, true, false);
+    updateUI(frame);
+    playScene(part, previous.state, frame.state, repeat);
+  }
+
+  function jump(part, frame, instant = false) {
+    stop();
+    partIndex = part;
+    frameIndex = frame;
+    if (frame === 0 && !instant && lesson[part].frames[0].motion) play(0);
+    else settle(instant);
+  }
+
+  function next() {
+    if (playback) return settle(true);
+    const part = lesson[partIndex];
+    const upcoming = part.frames[frameIndex + 1];
+    if (upcoming?.motion) {
+      play(frameIndex + 1);
+    }
+    else if (upcoming) jump(partIndex, frameIndex + 1);
+    else if (partIndex < lesson.length - 1) jump(partIndex + 1, 0);
+  }
+
+  function prev() {
+    if (frameIndex > 0) jump(partIndex, frameIndex - 1, true);
+    else if (partIndex > 0) jump(partIndex - 1, lesson[partIndex - 1].frames.length - 1, true);
+  }
+
+  function again() {
+    const index = lastMotion();
+    if (index >= 0) play(index, true);
+  }
+
+  function fit() {
+    const box = $("stagebox");
+    const width = box.clientWidth;
+    const scale = (window.__mScale && window.__mScale(width, 400)) || Math.min(1, width / 1000, Math.max(.25, (innerHeight - 226) / 400));
+    stage.style.left = (width - scale * 1000) / 2 + "px";
+    stage.style.transform = `scale(${scale})`;
+    box.style.height = scale * 400 + "px";
+  }
+
+  $("next").addEventListener("click", next);
+  $("prev").addEventListener("click", prev);
+  $("reset").addEventListener("click", () => jump(partIndex, 0));
+  $("again").addEventListener("click", again);
+  document.addEventListener("keydown", event => {
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    const key = event.key.toLowerCase();
+    if (key === "arrowright" || key === " " || key === "pagedown") {
+      event.preventDefault();
+      if (!event.repeat) next();
+    } else if (key === "arrowleft" || key === "pageup") {
+      event.preventDefault();
+      if (!event.repeat) prev();
+    } else if (key === "r") {
+      jump(partIndex, 0);
+    } else if (key === "w" && !event.repeat) {
+      again();
+    }
+  });
+  window.addEventListener("resize", fit);
+  // Teil und Schritt zählen ab null; Schritt 0 ist das Ausgangsbild des Teils.
+  window.__go = (teil, schritt = 0) => {
+    if (!Number.isInteger(teil) || !lesson[teil] || !Number.isInteger(schritt)) return;
+    jump(teil, Math.max(0, Math.min(schritt, lesson[teil].frames.length - 1)), true);
+  };
+  fit();
+  jump(0, 0, true);
+})();
+</script>
+<script src="../start/z.js" defer></script>
+</body>
+</html>

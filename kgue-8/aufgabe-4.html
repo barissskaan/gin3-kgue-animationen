@@ -1,0 +1,873 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="../start/mobil.css">
+<script src="../start/mobil.js"></script>
+<title>KGÜ 8 · Aufgabe 4 · Shared Memory: saubere Lösung</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600&family=JetBrains+Mono:wght@400;600&family=STIX+Two+Text:ital,wght@0,400;0,600;1,400&display=swap">
+<style>
+:root {
+  color-scheme: light;
+  --bg: #fff; --fg: #16181d; --muted: #5d6370; --line: #c9ced8; --soft: #f1f2f5;
+  --yellow: #ffd400; --light-yellow: #fff1a8; --chip: #2b303b; --chip2: #4a5163; --chip-edge: #8a909c;
+  --t1: #2f5fb8; --t2: #7a4fd0; --t3: #1f7a6d; --t4: #c2581b;
+  --wait: #b45309; --wait-light: #fff5ec;
+  --red: #a52a21; --red-light: #fff0ed; --green: #2f6b1a; --green-light: #edf6e5;
+  --sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--fg); font: 18px/1.4 var(--sans); }
+.wrap { max-width: 1064px; margin: 0 auto; padding: 10px 16px; }
+.top { height: 26px; display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
+  border-bottom: 1px solid var(--line); color: var(--muted); font-size: 13px; font-weight: 600;
+  letter-spacing: .065em; text-transform: uppercase; }
+.top strong { color: var(--fg); }
+.top span { white-space: nowrap; }
+.stagebox { position: relative; margin: 8px 0 0; overflow: hidden; }
+.stage { position: absolute; top: 0; left: 0; width: 1000px; height: 400px; transform-origin: top left; }
+.scene { position: absolute; inset: 0; opacity: 0; visibility: hidden; transition: opacity .3s, visibility 0s .3s; }
+.scene.on { opacity: 1; visibility: visible; transition-delay: 0s; }
+.reveal { opacity: 0; visibility: hidden; transition: opacity .45s, visibility 0s .45s; }
+.reveal.on { opacity: 1; visibility: visible; transition-delay: 0s; }
+.instant *, .instant { animation: none !important; transition: none !important; }
+svg { display: block; }
+svg.icon { width: 27px; height: 27px; fill: none; stroke: currentColor; stroke-width: 2.4;
+  stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.definitions { position: absolute; width: 0; height: 0; overflow: hidden; }
+h2, h3, p, pre, ol, ul { margin: 0; }
+code, .mono { font-family: var(--mono); font-variant-ligatures: none; }
+.panel { border: 2px solid var(--fg); border-radius: 12px; background: #fff; }
+.label { color: var(--muted); font-size: 12.5px; font-weight: 600; letter-spacing: .075em; text-transform: uppercase; }
+
+/* ---------- Merke ---------- */
+.summary { display: grid; gap: 12px; padding: 14px 20px; }
+.rule { height: 116px; display: grid; grid-template-columns: 48px 1fr; align-items: center; gap: 16px; padding: 10px 20px; }
+.rule .icon { width: 40px; height: 40px; }
+.rule h2 { font-size: 22px; }
+.rule p { font-size: 17.5px; line-height: 1.35; }
+.rule p code { font-size: 16px; }
+.rule.first { background: var(--light-yellow); }
+
+/* ---------- Text und Steuerung ---------- */
+.cap { margin-top: 8px; min-height: 116px; }
+.cap h1 { margin: 0 0 3px; font-size: 23px; line-height: 1.2; font-weight: 600; }
+.cap p { font-size: 20px; line-height: 1.36; }
+.cap code { background: var(--soft); border-radius: 4px; padding: 0 4px; font-size: .88em; }
+.controls { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+button { font: 600 16px/1.3 var(--sans); cursor: pointer; border: 1.5px solid var(--fg); border-radius: 8px;
+  background: #fff; color: var(--fg); padding: 6px 13px; }
+button:hover:not(:disabled) { box-shadow: inset 0 0 0 1px currentColor; }
+button:disabled { opacity: .35; cursor: default; }
+button:focus-visible { outline: 3px solid var(--t1); outline-offset: 2px; }
+.dots { display: flex; flex-wrap: wrap; gap: 5px; }
+.dot { width: 30px; height: 30px; padding: 0; border-radius: 50%; border-color: var(--line); font: 600 14px var(--mono); }
+.dot[aria-current="step"] { background: var(--fg); color: #fff; border-color: var(--fg); }
+#next { min-width: 210px; background: var(--fg); color: #fff; margin-left: auto; }
+#next.play { background: var(--yellow); color: var(--fg); }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+}
+
+/* ---------- Technische Schaubilder ---------- */
+.diagram { width: 1000px; height: 400px; font-family: var(--sans); overflow: hidden; }
+.diagram text { fill: var(--fg); }
+.diagram .small { font-size: 13px; fill: var(--muted); }
+.diagram .label { font-size: 12.5px; fill: var(--muted); }
+.diagram .code { font-family: var(--mono); font-size: 16px; }
+.diagram .panel-svg { fill: white; stroke: var(--fg); stroke-width: 2; }
+.diagram .wire { fill: none; stroke: var(--chip-edge); stroke-width: 3; stroke-linejoin: round; }
+.diagram .bold { font-weight: 600; }
+.diagram .red { fill: var(--red); }
+.diagram .green { fill: var(--green); }
+.diagram .blue { fill: var(--t1); }
+.diagram .white { fill: white; }
+.diagram .active { fill: var(--light-yellow); }
+.diagram .mono { font-family: var(--mono); }
+.summary { gap: 8px; padding: 8px 20px; }
+.rule { height: 90px; padding: 7px 18px; }
+.rule h2 { font-size: 21px; }
+.rule p { font-size: 17px; }
+@media (max-width: 740px) {
+  .top { font-size: 10px; gap: 4px; letter-spacing: .02em; }
+  .controls { flex-wrap: wrap; gap: 5px; }
+  .controls button { font-size: 14px; padding: 5px 9px; }
+  .controls .dot { width: 26px; height: 26px; padding: 0; }
+  #next { min-width: 0; flex: 1 0 100%; }
+  .cap { min-height: 100px; }
+  .cap h1 { font-size: 20px; }
+  .cap p { font-size: 17px; }
+}
+
+
+/* ---------- IPC: technisches Schaubild ---------- */
+#ipc-view { position:absolute; inset:0; }
+.world,.spotlight-svg { position:absolute; inset:0; }
+.diagram .proc-title { font-size:20px; font-weight:600; }
+.diagram .small-label { font-size:11.5px; font-weight:600; letter-spacing:.055em; fill:#5d6370; }
+.diagram .micro { font-size:11.5px; fill:#616b7a; }
+.diagram .tiny { font-size:10.5px; fill:#697381; }
+.diagram .region-name { font-size:14px; font-weight:600; }
+.diagram .region-address { font:11px var(--mono); }
+.diagram .fdnum { font-size:14px; font-weight:600; }
+.diagram .fdval { font-size:12px; }
+.diagram .pointer { font-size:12px; fill:#167969; font-weight:600; }
+.diagram .physical-address { font:11.5px var(--mono); font-weight:600; }
+.diagram .frame-label { font-size:14px; font-weight:600; }
+.diagram .frame-value { font-size:25px; font-weight:600; }
+.diagram .frame-sub { font-size:11px; }
+.diagram .kernel-title { font-size:17px; font-weight:600; }
+.diagram .kernel-sub { font-size:12px; }
+.diagram .obj-name { font-size:14px; font-weight:600; }
+.diagram .obj-size { font-size:12px; fill:#53606f; }
+.diagram .code-line { font-size:14px; white-space:pre; }
+.diagram .owner { font-size:16px; font-weight:600; }
+.diagram .terminal-head { font-size:11px; font-weight:600; letter-spacing:.035em; fill:#c1ccd9; }
+.diagram .terminal-line { font:16px var(--mono); fill:#f1f5fa; }
+.diagram .warning-title { font-size:15px; font-weight:600; fill:#855214; }
+.diagram .warning-text { font-size:12.5px; fill:#855214; }
+.diagram .note-text { font-size:14px; font-weight:600; fill:#455160; }
+.diagram .blocked { font-size:12px; font-weight:600; fill:#a52a21; }
+.diagram .signal-value { font-size:18px; font-weight:600; }
+.m { font-family:"STIX Two Text","Times New Roman",serif; font-variant-numeric:lining-nums tabular-nums; }
+.lupe-layer { position:absolute; inset:0; z-index:10; }
+.lupe-dim { position:absolute; inset:0; background:rgba(22,24,29,.72); }
+.lupe-card { position:absolute; left:115px; top:28px; width:770px; height:344px; border:2px solid var(--fg); border-radius:14px; background:white; box-shadow:0 12px 35px #0004; display:flex; flex-direction:column; padding:14px 26px 18px; }
+.lupe-card .label { text-align:center; font-size:15px; }
+.lupe-card h2 { text-align:center; font-size:26px; font-weight:600; margin:5px 0 12px; }
+.fork-compare { display:grid; grid-template-columns:1fr 78px 1fr; align-items:center; flex:1; gap:12px; }
+.compare-frame { border:2px solid var(--t1); background:#e8f0fc; border-radius:8px; color:var(--t1); overflow:hidden; display:grid; text-align:center; }
+.compare-frame.b { border-color:var(--t2); color:var(--t2); background:#f1eafa; }
+.compare-frame span:first-child { background:var(--t1); color:#fff; padding:10px 3px; font:600 15px var(--mono); }
+.compare-frame.b span:first-child { background:var(--t2); }
+.compare-frame strong { font-size:82px; line-height:1.15; padding-top:10px; }
+.compare-frame span:last-child { font-size:16px; padding:5px 0 16px; }
+.separator { text-align:center; font:58px "STIX Two Text",serif; color:var(--muted); }
+.lupe-end { font-size:18px; font-weight:600; text-align:center; padding-top:10px; }
+.shared-explanation { position:absolute; left:665px; top:53px; width:322px; min-height:237px; background:white; border:2px solid #167969; border-radius:11px; box-shadow:0 9px 24px #0003; padding:13px 15px 15px; display:grid; grid-template-columns:1fr 1fr; gap:9px; align-items:center; }
+.shared-explanation .label,.shared-explanation svg,.shared-explanation h2,.zoom-result { grid-column:1/-1; }
+.shared-explanation .label { text-align:center; }
+.zoom-address { text-align:center; border:1.5px solid var(--t1); color:var(--t1); background:#e8f0fc; padding:7px 2px; border-radius:5px; font:600 20px var(--mono); }
+.zoom-address.b { border-color:var(--t2); color:var(--t2); background:#f1eafa; }
+.shared-explanation svg { width:100%; height:43px; }
+.zoom-result { text-align:center; background:#e4f5ef; border:2px solid #167969; padding:7px; border-radius:5px; color:#126b5e; font-size:20px; font-weight:600; }
+.shared-explanation h2 { text-align:center; font-size:25px; line-height:1.14; }
+.flight { position:absolute; z-index:14; display:flex; align-items:center; justify-content:center; border-radius:7px; color:var(--fg); background:var(--light-yellow); border:1px solid #d5bd35; font-weight:600; pointer-events:none; }
+.summary { gap:8px; padding:8px 20px; }
+.summary .rule { height:90px; }
+.summary .rule .m { font-size:1.16em; }
+@media (max-width:540px) {
+  .top { font-size:9px; letter-spacing:0; }
+  .top span:first-child { white-space:normal; line-height:1.1; }
+}
+
+.tech text { font-family:var(--sans); font-size:16px; }
+.tech .mono { font-family:var(--mono); font-size:15px; }
+.tech .micro { font-size:12px; letter-spacing:.04em; }
+.tech .tiny { font-size:13px; }
+.tech .title { font-size:20px; font-weight:600; }
+.tech .k-label { fill:#aab5c9; font-size:12px; font-weight:600; letter-spacing:.10em; }
+.tech .k-text { fill:#f3f6fb; }
+.tech .route { fill:none; stroke:#82a9d6; stroke-width:2.7; stroke-linecap:round; stroke-linejoin:round; }
+.tech .return-route { stroke:#7ed1b8; }
+.tech .faded { opacity:.42; }
+.tech .node { fill:#fff; stroke:#bcc5d1; stroke-width:1.5; }
+.tech .focus-ring { fill:none; stroke:var(--yellow); stroke-width:3.5; stroke-linejoin:round; }
+.tech .fd-line { stroke:#c7ccd6; stroke-width:1; }
+.tech .hardware { fill:#e8edf1; stroke:#768698; stroke-width:1.5; }
+.tech .led { fill:#78cba2; }
+.tech .changed { fill:#fff1a8; }
+.lupe-content{display:flex;flex:1;gap:14px;align-items:stretch;justify-content:center;}
+.lupe-col{flex:1;border:1px solid var(--line);background:#f7f9fc;border-radius:10px;padding:16px 18px;display:flex;flex-direction:column;gap:13px;justify-content:center;}
+.lupe-col h3{font-size:28px;font-weight:600;text-align:center;}
+.lupe-col .big{font:600 38px/1.1 var(--mono);text-align:center;color:#244e89;}
+.lupe-col .fact{font-size:21px;line-height:1.22;border-top:1px solid var(--line);padding-top:9px;}
+.lupe-col .answer{background:var(--light-yellow);border-radius:7px;padding:10px;text-align:center;font-size:22px;font-weight:600;}
+.byte {position:absolute;z-index:14;display:flex;align-items:center;justify-content:center;border-radius:7px;color:var(--fg);background:var(--light-yellow);border:1px solid #d5bd35;font-weight:600;pointer-events:none;text-align:center;}
+.byte {z-index:5; font:600 13px var(--mono); color:#123c69; background:#dcecff; border:1.5px solid #5484b8; box-shadow:0 2px 6px #1114; white-space:nowrap;}
+.byte.signal{color:#672b08;background:#ffedbd;border-color:#d99d31;}
+.byte.reply{color:#0c5b49;background:#d9f6eb;border-color:#56a992;}
+
+.pipe-compare .lupe-card {left:55px;width:890px;top:16px;height:368px;padding:12px 20px;}
+.pipe-compare .lupe-col {gap:6px;padding:9px 14px;justify-content:flex-start;}
+.pipe-compare .lupe-col .fact {font-size:17.5px;line-height:1.2;}
+.pipe-compare .lupe-col h3 {font-size:24px;}
+.pipe-compare .lupe-col svg {height:62px;width:100%;flex:none;}
+.pipe-direction-lupe .lupe-col {gap:7px;padding:10px 18px;}
+.pipe-direction-lupe .lupe-col .fact {font-size:19px;padding-top:6px;}
+.pipe-direction-lupe .lupe-col .answer {padding:6px;}
+.diagram .call-chip {font:600 21px var(--mono);}
+.diagram .call-label {font-size:16px;font-weight:600;fill:#685500;}
+.diagram .stop-title {font-size:25px;font-weight:600;}
+.diagram .stop-text {font-size:18px;}
+.diagram .stop-head {font-size:20px;font-weight:600;}
+.diagram .stop-note {font-size:18px;font-weight:600;fill:#126b5e;}
+
+/* ---------- Aufgabe 4 ---------- */
+#ipc-view { position:absolute; inset:0; }
+.solution-code { position:absolute; left:8px; top:8px; width:372px; height:384px; border:1.5px solid #a7b2c1; border-radius:8px; overflow:hidden; background:white; }
+.solution-code h3 { height:28px; background:#e8ecf2; padding:5px 12px; font-size:12.5px; color:var(--muted); letter-spacing:.06em; }
+.solution-code .listing { height:306px; overflow:auto; padding:6px 6px 8px; font:13px/18px var(--mono); }
+.solution-code .line { display:block; white-space:pre-wrap; overflow-wrap:anywhere; padding:1px 5px 1px 9px; border-left:4px solid transparent; border-radius:3px; }
+.solution-code .line.active { background:var(--light-yellow); border-left-color:var(--yellow); }
+.solution-code .foot { position:absolute; left:0; right:0; bottom:0; min-height:38px; border-top:1px solid var(--line); padding:5px 11px; font:12.5px/1.25 var(--sans); color:var(--muted); background:#f9fafc; }
+.solution-code .foot a { color:inherit; text-decoration:none; }
+.solution-code .foot a:hover { text-decoration:underline; }
+.diagram .worker-title { font-size:15px; font-weight:600; }
+.diagram .mini-num { font:10px var(--mono); }
+.diagram .slot-index { font:10px var(--mono); fill:#53606f; }
+.diagram .slot-val { font:600 20px var(--mono); fill:#126b5e; }
+.diagram .byte-offset { font:11px var(--mono); fill:#5d6370; }
+.diagram .calc { font:600 21px "STIX Two Text",serif; }
+.diagram .top-matrix-val { font:600 25px var(--mono); }
+.diagram .wait-mark { font-size:16px; font-weight:600; fill:var(--green); }
+.mean-card { left:115px; top:42px; height:316px; }
+.mean-operands { display:flex; justify-content:center; align-items:center; gap:9px; margin:12px 0 7px; }
+.mean-operands .operand { width:91px; height:71px; display:grid; place-items:center; background:#e8f0fc; border:1.5px solid #9bb5d9; border-radius:7px; font-size:49px; }
+.mean-operands .operator { font-size:38px; }
+.mean-answer { font:600 58px/1.15 "STIX Two Text",serif; color:#126b5e; text-align:center; margin:12px auto 3px; padding:6px 22px; border-radius:8px; background:var(--light-yellow); }
+.mean-sum { font:600 37px/1.1 "STIX Two Text",serif; text-align:center; }
+.spot-message { position:absolute; left:400px; top:13px; width:580px; box-shadow:0 8px 24px #0003; border:2px solid var(--fg); background:white; border-radius:10px; padding:11px 17px; }
+.spot-message h2 { font-size:22px; line-height:1.18; margin-bottom:4px; }
+.spot-message p { font-size:17px; line-height:1.25; }
+.spotlight-svg { pointer-events:none; }
+.summary { gap:12px; padding:14px 20px; }
+.summary .rule { height:116px; }
+.summary .rule h2 { font-size:22px; }
+</style>
+</head>
+<body>
+<svg class="definitions" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+<defs>
+  <symbol id="i-private" viewBox="0 0 32 32"><rect x="2" y="3" width="12" height="13" rx="2"/><rect x="18" y="3" width="12" height="13" rx="2"/><path d="M8 16v7m16-7v7"/><rect x="2" y="23" width="12" height="6" rx="1"/><rect x="18" y="23" width="12" height="6" rx="1"/></symbol>
+  <symbol id="i-object" viewBox="0 0 32 32"><path d="M8 2h12l5 5v12H8zM20 2v6h5M12 11h9M12 15h9M16 19v5"/><rect x="3" y="24" width="26" height="6" rx="2"/><path d="M10 24v6m12-6v6"/></symbol>
+  <symbol id="i-shared" viewBox="0 0 32 32"><rect x="2" y="3" width="12" height="10" rx="2"/><rect x="18" y="3" width="12" height="10" rx="2"/><path d="M8 13v5l8 5m8-10v5l-8 5"/><rect x="6" y="23" width="20" height="6" rx="2"/></symbol>
+  <symbol id="i-pipe" viewBox="0 0 32 32"><path d="M3 7v18M29 7v18M3 10h26M3 22h26M7 16h16m-4-4 4 4-4 4"/></symbol>
+</defs>
+</svg>
+<main class="wrap">
+  <header class="top">
+    <span><strong>KGÜ 8</strong> · Aufgabe 4 · Shared Memory: saubere Lösung</span>
+    <span id="progress"></span>
+  </header>
+  <div class="stagebox" id="stagebox">
+    <div class="stage" id="stage">
+      <section class="scene" data-scene="ipc" aria-label="Shared Memory mit fünf Workern">
+        <div id="ipc-view"></div>
+      </section>
+      <section class="scene summary" data-scene="summary" aria-label="Merke">
+        <div class="panel rule first"><svg class="icon" aria-hidden="true"><use href="#i-object"/></svg><div><h2>Erst vorbereiten, dann fork</h2><p><code>shm_open</code> → <code>ftruncate</code> → <code>mmap</code> → <code>fork</code>. So erben die Kinder die Shared-Region.</p></div></div>
+        <div class="panel rule reveal" data-from="1"><svg class="icon" aria-hidden="true"><use href="#i-private"/></svg><div><h2>Privat bleibt privat, Shared bleibt gemeinsam</h2><p><code>fork</code> kopiert den normalen Speicher (Matrix). Der mit <code>MAP_SHARED</code> eingeblendete Speicher bleibt gemeinsam.</p></div></div>
+        <div class="panel rule reveal" data-from="2"><svg class="icon" aria-hidden="true"><use href="#i-shared"/></svg><div><h2>Eigene Plätze, gemeinsam auswerten</h2><p>Jedes Kind schreibt an seinen Platz. Der Parent wartet mit <code>waitpid</code>: Ergebnis <b>165</b>, ohne Semaphore.</p></div></div>
+      </section>
+    </div>
+  </div>
+  <div class="cap" aria-live="polite" aria-atomic="true">
+    <h1 id="title"></h1>
+    <p id="caption"></p>
+  </div>
+  <nav class="controls ctl" aria-label="Steuerung">
+    <button id="prev" type="button" title="Zurück (linke Pfeiltaste)" aria-label="Zurück">←</button>
+    <div class="dots" id="dots" role="group" aria-label="Teile"></div>
+    <button id="reset" type="button" title="Teil neu (R)" aria-label="Teil neu">↺</button>
+    <button id="again" type="button" title="Letzte Animation wiederholen (W)">Nochmal</button>
+    <button id="pause" type="button" title="Animation anhalten / fortsetzen (P)" aria-pressed="false">Pause</button>
+    <button id="next" type="button" title="Weiter (rechte Pfeiltaste oder Leertaste)">Weiter →</button>
+  </nav>
+</main>
+
+<script>
+/* Pause: hält Timer und alle laufenden Animationen an (Taste P). Jede andere Bedienung setzt zuerst fort. */
+(() => {
+  const nativeSet = window.setTimeout.bind(window);
+  const nativeClear = window.clearTimeout.bind(window);
+  const timers = new Map();
+  let nextId = 1, paused = false, frozen = [];
+  window.setTimeout = (fn, ms = 0, ...args) => {
+    const id = nextId++;
+    const t = { run: () => { timers.delete(id); fn(...args); }, left: Math.max(0, ms), due: 0, h: null };
+    timers.set(id, t);
+    if (!paused) { t.due = performance.now() + t.left; t.h = nativeSet(t.run, t.left); }
+    return id;
+  };
+  window.clearTimeout = id => {
+    const t = timers.get(id);
+    if (t) { nativeClear(t.h); timers.delete(id); } else nativeClear(id);
+  };
+  function button() { return document.getElementById("pause"); }
+  function show() {
+    const b = button(); if (!b) return;
+    b.textContent = paused ? "Fortsetzen" : "Pause";
+    b.classList.toggle("paused", paused);
+    b.setAttribute("aria-pressed", String(paused));
+  }
+  function pause() {
+    if (paused) return;
+    paused = true;
+    const now = performance.now();
+    for (const t of timers.values()) { nativeClear(t.h); t.left = Math.max(0, t.due - now); }
+    frozen = document.getAnimations().filter(a => a.playState === "running");
+    frozen.forEach(a => a.pause());
+    show();
+  }
+  function resume() {
+    if (!paused) return;
+    paused = false;
+    frozen.forEach(a => { try { a.play(); } catch (e) {} });
+    frozen = [];
+    const now = performance.now();
+    for (const t of timers.values()) { t.due = now + t.left; t.h = nativeSet(t.run, t.left); }
+    show();
+  }
+  const toggle = () => (paused ? resume() : pause());
+  document.addEventListener("keydown", e => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key.toLowerCase() === "p") { if (!e.repeat) toggle(); e.preventDefault(); e.stopImmediatePropagation(); return; }
+    resume();
+  }, true);
+  document.addEventListener("click", e => {
+    const b = button();
+    if (b && b.contains(e.target)) { toggle(); return; }
+    if (e.target.closest("button")) resume();
+  }, true);
+  document.addEventListener("DOMContentLoaded", show);
+})();
+</script>
+<style>
+#pause.paused { background: var(--yellow, #ffd400); border-color: var(--fg, #111); }
+</style>
+<script>
+(() => {
+  "use strict";
+  const $ = id => document.getElementById(id);
+  const stage = $("stage");
+  const scenes = [...stage.querySelectorAll("[data-scene]")];
+  const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
+  const view = $("ipc-view");
+  let idleTimer = null;
+  const esc = v => String(v).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+  const C={a:"#2f5fb8",b:"#7a4fd0",sh:"#167969",aLight:"#e8f0fc",bLight:"#f1eafa",shLight:"#e4f5ef"};
+  const rect=(x,y,w,h,fill,stroke="none",rx=0,extra="")=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${rx}" fill="${fill}" stroke="${stroke}" ${extra}/>`;
+  const txt=(x,y,value,cls="",extra="")=>`<text x="${x}" y="${y}" class="${cls}" ${extra}>${esc(value)}</text>`;
+  const group=(id,body,extra="")=>`<g id="${id}" ${extra}>${body}</g>`;
+  const path=(d,color,extra="")=>`<path d="${d}" fill="none" stroke="${color}" ${extra.includes('stroke-width=')?"":'stroke-width="2.6"'} stroke-linecap="round" stroke-linejoin="round" ${extra}/>`;
+  const ring=(x,y,w,h)=>rect(x,y,w,h,"none","#ffd400",5,'stroke-width="3.5" class="focus-ring"');
+  const matrix=[[0,5,10,15,20],[20,15,10,5,0],[25,30,35,40,45],[45,40,35,30,25],[50,60,75,90,100]];
+  const sums=[50,50,175,175,375], means=[10,10,35,35,75], slots=[0,1,2,3,4], totals=[0,10,20,55,90,165];
+  const source=`int array[5][5] = {
+  { 0,  5, 10, 15,  20},
+  {20, 15, 10,  5,   0},
+  {25, 30, 35, 40,  45},
+  {45, 40, 35, 30,  25},
+  {50, 60, 75, 90, 100} };
+
+fd_shm = shm_open("/shm", O_RDWR | O_CREAT, 0600);
+size_t shm_size = 5 * sizeof(int);
+ftruncate(fd_shm, shm_size);
+int *shm_base = mmap(0, shm_size, PROT_READ | PROT_WRITE,
+                     MAP_SHARED, fd_shm, 0);
+
+pid_t worker[5];
+for (int i = 0; i < PROCESSES; ++i) {
+  worker[i] = fork();
+  switch (worker[i]) {
+    case -1: perror("fork"); exit(EXIT_FAILURE);
+    case 0:
+      shm_base[i] = mean(array, i);
+      exit(EXIT_SUCCESS);
+  }
+}
+for (int i = 0; i < PROCESSES; i++) waitpid(worker[i], NULL, 0);
+
+int solution = 0;
+for (int i = 0; i < PROCESSES; i++) solution += shm_base[i];
+shm_unlink("/shm");`.split("\n");
+
+  function codePanel(s) {
+    const blocks=[[0,6],[7,13],[13,23],[23,28]], range=blocks[s.code];
+    const hint=s.hint==="details"?'Details: <a href="shared-memory.html">Seite IPC Shared Memory</a>':
+      s.hint==="exit"?'ohne exit liefe das Kind weiter in der Schleife':
+      s.hint==="gaps"?'Warum Lücken?':"";
+    return `<aside class="solution-code"><h3>C · SAUBERE LÖSUNG</h3><div class="listing"><code>${source.slice(...range).map((l,i)=>`<span class="line${s.lines.includes(range[0]+i)?" active":""}" data-line="${range[0]+i}">${esc(l)||" "}</span>`).join("")}</code></div><div class="foot">${hint||["Matrix","Shared Memory vorbereiten","Worker erstellen","Warten und addieren"][s.code]}</div></aside>`;
+  }
+  function matrixGrid(id,x,y,cw,ch,active=-1,big=false,grey=false) {
+    let content="";
+    for(let r=0;r<5;r++) {
+      if(big)content+=txt(x-20,y+r*ch+ch/2+7,r,"code mono",'text-anchor="middle"');
+      for(let c=0;c<5;c++) {
+        const xx=x+c*cw,yy=y+r*ch,highlight=r===active;
+        content+=group(id+"-"+r+"-"+c,rect(xx,yy,cw-1,ch-1,highlight?"#fff1a8":grey?"#eef0f2":"#e8f0fc",highlight?"#d5bd35":grey?"#d3d7dd":"#b3c9e8",big?3:1)+
+          txt(xx+cw/2,yy+ch/2+(big?9:3.5),matrix[r][c],big?"top-matrix-val":"mini-num",'text-anchor="middle"'));
+      }
+      if(r===active)content+=ring(x-1,y+r*ch-1,cw*5+1,ch+1);
+    }
+    return group(id,content);
+  }
+  const wx=i=>391+i*120, wy=127, ww=113, wh=98;
+  const gx=607,gy=292,cw=74,ch=46;
+  const slotXY=k=>[gx+(k%5)*cw+cw/2,gy+Math.floor(k/5)*ch+ch/2];
+  function parent(s) {
+    const color=C.a, light=C.aLight;
+    let body=rect(391,8,593,110,"#fff","#a7b2c1",8,'stroke-width="1.5"')+
+      rect(392,9,591,27,light,"none",7)+rect(392,30,591,6,light)+rect(392,9,5,27,color,"none",3)+
+      txt(405,28,"Parent","proc-title",'style="fill:#2f5fb8"')+txt(973,27,"PID 4700","micro mono",'text-anchor="end"')+
+      txt(404,50,"MATRIX · PRIVAT","small-label")+matrixGrid("parent-matrix",404,55,25,11.8)+
+      txt(541,50,"FD-TABELLE","small-label")+
+      rect(541,55,106,59,"#f9fafc","#c0c9d4",4)+rect(542,56,104,14,"#e9edf2","none",3)+
+      txt(549,67,"fd","tiny mono")+txt(577,67,"Ziel","tiny")+
+      [0,1,2,3].map((n)=>group("fd-"+n,rect(542,70+n*10.5,104,10.5,n===3&&s.open?"#fff1a8":n%2?"#f3f5f8":"#fff")+
+      txt(551,78.5+n*10.5,n,"tiny mono")+txt(575,78.5+n*10.5,["stdin","stdout","stderr",s.open?"/shm":"—"][n],"tiny mono"))).join("");
+    body+=txt(662,50,"WORKER[] · PID","small-label");
+    for(let i=0;i<5;i++) {
+      const xx=662+(i%3)*55, yy=54+Math.floor(i/3)*22;
+      body+=rect(xx,yy,52,21,i<s.forked?"#e8f0fc":"#f9fafb","#c0c9d4",3)+
+        txt(xx+5,yy+14,i,"tiny mono",'style="fill:#697381;font-size:9px"')+txt(xx+32,yy+14,i<s.forked?4711+i:"—","tiny mono",'text-anchor="middle"');
+    }
+    if(s.mapped)body+=group("parent-shared",rect(839,42,135,30,C.shLight,C.sh,4,'stroke-width="1.5"')+rect(839,42,4,30,C.sh,"none",2)+
+      txt(849,54,"Shared","region-name",'style="fill:#126b5e"')+txt(849,67,"shm_base → 0","pointer mono"));
+    if(s.waited!==null)body+=group("counter",rect(839,77,135,36,s.waited<5?"#fff5ec":"#f1f7fd",s.waited<5?"#b45309":"#9bb5d9",4)+
+      txt(847,90,s.waited<5?"wartet":"solution","micro mono")+txt(965,107,s.waited<5?s.waited+" / 5":totals[s.read],"frame-value mono",'text-anchor="end" style="fill:#2f5fb8"'));
+    else if(s.phase==="fork")body+=txt(844,99,"i = "+(s.forked-1),"code mono");
+    return group("parent-card",body);
+  }
+  function worker(s,i){
+    const x=wx(i),done=i<s.written&&s.finishing!==i, grey=done,active=s.active===i&&!done;
+    let body=rect(x,wy,ww,wh,"#fff",grey?"#aeb5be":"#a7b2c1",7,'stroke-width="1.5"')+
+      rect(x+1,wy+1,ww-2,21,grey?"#e4e7eb":C.bLight,"none",6)+rect(x+1,wy+17,ww-2,5,grey?"#e4e7eb":C.bLight)+rect(x+1,wy+1,4,20,grey?"#8a909c":C.b,"none",2)+
+      txt(x+9,wy+16,"Kind "+i,"worker-title",`style="fill:${grey?"#5d6370":C.b}"`)+
+      matrixGrid("worker-"+i+"-matrix",x+6,wy+25,20.2,10.3,active&&s.rowFocus?i:-1,false,grey)+
+      group("worker-"+i+"-shared",rect(x+5,wy+79,ww-10,14,grey?"#e4e7eb":C.shLight,grey?"#c0c9d4":C.sh,3)+
+      txt(x+10,wy+89,done?"beendet":"Shared","tiny mono",`style="fill:${grey?"#5d6370":C.sh}"`))+
+      (!done?txt(x+ww-7,wy+16,"fork() = 0","tiny",'text-anchor="end" style="font-size:9px"'):"");
+    return group("worker-"+i,body);
+  }
+  function kernel(s,spot=false){
+    let body=rect(391,239,593,29,"#2b303b","none",5)+rect(391,239,593,3,"#596274","none",2)+
+      txt(402,258,"Kernel","kernel-title",'style="fill:#fff"');
+    if(s.open&&!s.unlinked)body+=group(spot?"spot-shm-object":"shm-object",
+      rect(475,244,126,20,"#f8fafc",C.sh,4,'stroke-width="1.3"')+
+      rect(480,247,11,13,"#dfece8",C.sh,2)+path("M482 251h6m-6 3h6m-6 3h4",C.sh,'stroke-width="1"')+
+      txt(495,258,"/dev/shm/shm","obj-name mono",'style="font-size:11.5px"'));
+    return group(spot?"spot-kernel":"kernel",body);
+  }
+  function ram(s,prefix=""){
+    if(!s.sized)return "";
+    let body=rect(391,271,593,125,"#edf1f4","#a4afbb",7,'stroke-width="1.5"')+
+      rect(398,278,174,111,"#e4f5ef",C.sh,5,'stroke-width="1.5"')+
+      txt(409,297,"RAM · Shared","frame-label",'style="fill:#126b5e;font-size:17px"')+
+      txt(409,315,"20 Byte = 5 int","code mono",'style="font-size:13px;fill:#126b5e"')+txt(409,383,"ein Platz pro Kind","tiny",'style="font-size:11px"');
+    if(s.calc!==null){
+      const i=s.calc;
+      body+=txt(409,338,"Zeile "+i,"small-label")+
+        txt(409,365,sums[i]+" / 5 = "+means[i],"calc");
+    }
+    if(s.waited===5&&s.read>0)body+=txt(409,342,"solution","small-label")+txt(409,370,totals[s.read-1]+" + "+means[s.read-1]+" = "+totals[s.read],"calc");
+    for(let k=0;k<5;k++) {
+      const i=slots.indexOf(k),v=i>=0&&i<s.written?means[i]:0,filled=i>=0&&i<s.written,hi=s.target===k;
+      const x=gx+(k%5)*cw,y=gy+Math.floor(k/5)*ch;
+      body+=txt(x+cw/2-1,y+ch+13,"Byte "+4*k,"byte-offset",'text-anchor="middle"');
+      body+=group(prefix+"slot-"+k,rect(x,y,cw-2,ch-2,hi?"#fff1a8":filled?"#d9f2e8":"#f8fafc",filled?C.sh:"#aebbc8",3,'stroke-width="1.2"')+
+        txt(x+5,y+13,"Platz "+k,"slot-index")+
+        (filled?txt(x+cw/2-1,y+35,v,"slot-val",'text-anchor="middle" style="font-size:24px"'):"")+
+        (hi?ring(x-1,y-1,cw,ch):"")+(k===0&&s.mapped?rect(x+cw-10,y+2,6,6,C.sh,"none",1):""));
+    }
+    return group(prefix+"ram",body);
+  }
+  const proute="M974 57 H989 V277 H984";
+  const wroute=i=>`M${wx(i)+ww/2} 225 L${619+i*83} 237 V271`;
+  function mappings(s,prefix="",all=false) {
+    let body="";
+    if(s.mapped&&!all)body+=group(prefix+"parent-map",path(proute,"#fff",'stroke-width="5" opacity=".9"')+
+      path(proute,C.sh,`id="${prefix}parent-map-line" stroke-width="2.6"`));
+    for(let i=0;i<s.forked;i++){
+      if(s.waited!==null&&i<s.waited)continue;
+      body+=group(prefix+"worker-map-"+i,path(wroute(i),"#fff",'stroke-width="5" opacity=".85"')+
+        path(wroute(i),C.sh,`id="${prefix}worker-map-line-${i}" stroke-width="${all||i===s.active?3.4:2.3}" ${i<s.written&&s.finishing!==i&&!all?'opacity=".48" stroke-dasharray="5 3"':""}`));
+    }
+    return body;
+  }
+  function waiting(s){
+    let out="";
+    for(let i=0;i<s.waited;i++){
+      const x=wx(i);
+      out+=group("wait-"+i,rect(x,wy+12,ww,61,"#edf6e5","#a8c29b",6)+
+        rect(x+44,wy+21,24,24,"#fff","#2f6b1a",4,'stroke-width="1.6"')+
+        path(`M${x+49} ${wy+33} l5 5 l10 -11`,"#2f6b1a",'stroke-width="2.6"')+
+        txt(x+ww/2,wy+67,"Kind "+i+" fertig","wait-mark",'text-anchor="middle" style="font-size:13px"'));
+    }
+    return out;
+  }
+  function introMatrix(s){
+    return group("big-matrix",txt(690,60,"array[5][5]","proc-title mono",'text-anchor="middle"')+
+      matrixGrid("intro-matrix",533,78,64,46,-1,true)+
+      txt(505,71,"Zeile","small-label",'text-anchor="middle"'));
+  }
+  function goal(s){
+    return group("goal",rect(405,142,565,75,"#f9fafc","#a7b2c1",8)+
+      txt(688,167,"Kind i → Mittelwert von Zeile i","code mono",'text-anchor="middle" style="font-size:22px"')+
+      txt(688,197,"→ ins Shared Memory → Parent addiert","code mono",'text-anchor="middle" style="font-size:19px"'));
+  }
+  function world(s){
+    let body="";
+    if(s.big)body=introMatrix(s);
+    else {
+      body=parent(s)+kernel(s)+ram(s)+mappings(s);
+      if(s.goal)body+=goal(s);
+      if(s.action==="Zeiger"||s.lupe==="mean"){
+        const [x,y]=slotXY(0);
+        body+=group("mean-pointer",txt(407,338,"shm_base[0]","code mono",'style="font-size:14px;fill:#806500"')+
+          path(`M541 340 H578 V315 H${gx-3}`,"#b18b00",'stroke-width="2.4"')+
+          path(`M${gx-9} 311 l6 4 -6 4`,"#b18b00",'stroke-width="2.4"'));
+      }
+      for(let i=0;i<s.forked;i++)if(s.waited===null||i>=s.waited)body+=worker(s,i);
+      if(s.waited!==null)body+=waiting(s);
+      if(s.unlinked)body+=group("terminal",rect(403,204,568,30,"#202733","#495366",5)+txt(415,224,"Calculation successful!","terminal-line")+txt(958,224,"165 == 165","terminal-line",'text-anchor="end" style="fill:#9ee6b5"'));
+    }
+    return `<svg class="diagram world" viewBox="0 0 1000 400" aria-hidden="true">${body}</svg>`;
+  }
+  function lupeHTML(s){
+    if(s.lupe==="mean"){
+      const i=s.active;
+      return `<div class="lupe-layer"><div class="lupe-dim"></div><div class="lupe-card mean-card"><p class="label">Kind ${i} · Zeile ${i}</p><h2>Mittelwert</h2><div class="mean-operands m">${matrix[i].map((v,j)=>`${j?'<span class="operator">+</span>':""}<span class="operand" id="operand-${j}">${v}</span>`).join("")}</div><div class="mean-sum" id="mean-sum">= ${sums[i]}</div><div class="mean-answer" id="mean-answer">${sums[i]} / 5 = ${means[i]}</div></div></div>`;
+    }
+    if(s.lupe==="inherit"||s.lupe==="all"){
+      const all=s.lupe==="all";
+      const highlight=all?kernel(s,true)+ram(s,"spot-")+mappings(s,"spot-",true)+Array.from({length:5},(_,i)=>worker(s,i).replaceAll('id="worker-','id="spot-worker-')).join(""):kernel(s,true)+ram(s,"spot-")+mappings(s,"spot-")+parent(s).replaceAll(/id="/g,'id="spot-');
+      return `<div class="lupe-layer"><div class="lupe-dim"></div><svg class="diagram spotlight-svg" viewBox="0 0 1000 400">${highlight}</svg><div class="spot-message" style="${all?"":"top:133px"}"><h2>${all?"Fünf Prozesse, ein Stück RAM":"mmap kommt VOR fork"}</h2><p>${all?"Jedes Kind schreibt in seinen eigenen Platz → keine Synchronisation beim Schreiben nötig.":"Jedes Kind erbt diese Region, ganz ohne eigenes shm_open."}</p></div></div>`;
+    }
+    return "";
+  }
+  function ipcDraw(s){
+    view.innerHTML=world(s)+codePanel(s)+lupeHTML(s);
+    const listing=view.querySelector(".listing"),active=listing.querySelector(".line.active");
+    if(active&&active.offsetTop+active.offsetHeight>listing.scrollTop+listing.clientHeight)listing.scrollTop=active.offsetTop-60;
+  }
+  function reveal(node,visible){node.classList.toggle("on",visible);node.setAttribute("aria-hidden",String(!visible));}
+  function renderSteps(scene,k){scene.querySelectorAll("[data-from]").forEach(node=>reveal(node,k>=+node.dataset.from));}
+  function draw(part,state,instant=false,idle=true){
+    if(instant)stage.classList.add("instant");
+    scenes.forEach(scene=>reveal(scene,scene.dataset.scene===part.scene));
+    const scene=scenes.find(item=>item.dataset.scene===part.scene);
+    if(part.scene==="ipc")ipcDraw(state);else renderSteps(scene,state.k);
+    if(instant){void stage.offsetWidth;stage.classList.remove("instant");}
+  }
+  const base={big:false,goal:false,open:false,sized:false,mapped:false,unlinked:false,forked:0,written:0,active:-1,phase:"prep",target:null,calc:null,waited:null,read:0,rowFocus:false,lupe:null,hint:null,code:0,lines:[],action:null};
+  function part(title,start,defs,scene="ipc"){
+    let state={...start};
+    return {title,scene,start,frames:defs.map(([say,patch,motion])=>{
+      state={...state,...patch,action:motion||null};
+      return {say,state,motion:motion?{label:motion}:undefined};
+    })};
+  }
+  const p1=part("Aufgabe und Vorbereitung",base,[
+    ["5 Worker, jeder rechnet den Mittelwert einer Zeile.",{big:true,lines:[0,1,2,3,4,5]}],
+    ["Kind i schreibt den Mittelwert von Zeile i ins Shared Memory. Der Parent addiert.",{big:false,goal:true,lines:[]},"Ziel"],
+    ["<code>shm_open</code> legt das Objekt an; der Parent erhält fd 3.",{goal:false,open:true,code:1,lines:[7],hint:"details"},"shm_open"],
+    ["<code>ftruncate</code> setzt die Größe: 20 Byte, also 5 int-Plätze: einer pro Kind.",{sized:true,lines:[8,9],hint:null},"ftruncate"],
+    ["<code>mmap</code> blendet das Shared Memory ein. <code>shm_base</code> zeigt auf Platz 0.",{mapped:true,lines:[10,11]},"mmap"],
+    ["<code>mmap</code> kommt vor <code>fork</code>: Jedes Kind erbt diese Region.",{lupe:"inherit"},"Lupe"]
+  ]);
+  const forkBase={...p1.frames[4].state,phase:"fork",code:2,lines:[13,14],lupe:null};
+  const forkDefs=[
+    ["Matrix wird kopiert, Shared-Region wird geteilt. Der Parent bekommt die PID, Kind 0 bekommt 0.",{forked:1,active:0,lines:[15]},"fork"],
+    ["Kind 0 schreibt in Platz 0, also in <code>shm_base[0]</code>.",{target:0,lines:[19]},"Zeiger"],
+    ["Kind 0 summiert die fünf Werte seiner Zeile und teilt durch 5.",{rowFocus:true,lupe:"mean",lines:[19]},"Mittelwert"],
+    ["Die 10 fliegt in Platz 0. Danach beendet sich Kind 0 mit <code>exit</code>.",{written:1,lupe:null,rowFocus:false,calc:0,hint:"exit",lines:[19,20]},"Schreiben"]
+  ];
+  for(let i=1;i<5;i++){
+    forkDefs.push([`Der Parent erzeugt Kind ${i}. Es erbt dieselbe Shared-Region.`,{forked:i+1,active:i,target:null,calc:null,hint:null,lines:[15]},"fork"]);
+    forkDefs.push([`Kind ${i} berechnet seinen Mittelwert ${means[i]} und schreibt ihn in Platz ${slots[i]}. Dann beendet es sich.`,{written:i+1,target:slots[i],calc:i,lines:[19,20],hint:null},"Rechnen und schreiben"]);
+  }
+  forkDefs.push(["Die echte Reihenfolge der Kinder ist nicht festgelegt (der Scheduler entscheidet); hier siehst du sie nacheinander.",{lupe:"all",active:-1,target:null,calc:null,hint:null,lines:[14]},"Spotlight"]);
+  const p2=part("Die fork-Schleife",forkBase,forkDefs);
+  const waitBase={...p2.frames[p2.frames.length-1].state,lupe:null,phase:"wait",code:3,lines:[23],waited:0,read:0};
+  const waitDefs=[["Erst lesen, wenn alle Kinder fertig sind: Der Parent wartet mit <code>waitpid</code>.",{waited:5,lines:[23]},"waitpid"]];
+  for(let i=0;i<5;i++)waitDefs.push([`Der Parent liest Platz ${slots[i]} und addiert ${means[i]} zu <code>solution</code>.`,{read:i+1,target:slots[i],lines:i===0?[25,26]:[26]},"Addieren"]);
+  waitDefs.push(["<code>shm_unlink</code> entfernt den Namen. 165 stimmt mit dem erwarteten Ergebnis überein.",{unlinked:true,target:null,lines:[27]},"shm_unlink"]);
+  const p3=part("Warten und addieren",waitBase,waitDefs);
+  const p4=part("Merke",{k:0},[
+    ["Erst Shared Memory vorbereiten, dann <code>fork</code>.",{k:0}],
+    ["Die Matrix ist privat; der <code>MAP_SHARED</code>-Speicher bleibt gemeinsam.",{k:1}],
+    ["Eigene Plätze und <code>waitpid</code>: richtiges Ergebnis 165 ohne Semaphore.",{k:2}]
+  ],"summary");
+  const lesson=[p1,p2,p3,p4];
+  function bounds(node){
+    const r=node.getBoundingClientRect(),sr=stage.getBoundingClientRect(),scale=sr.width/1000;
+    return {x:(r.left-sr.left)/scale,y:(r.top-sr.top)/scale,w:r.width/scale,h:r.height/scale};
+  }
+  function fly(source,dest,html,options={}){
+    const s=bounds(source),t=bounds(dest),box=document.createElement("span");box.className="flight m";box.innerHTML=html;
+    const tw=options.endWidth||t.w,th=options.endHeight||t.h,sw=options.startWidth||s.w,sh=options.startHeight||s.h;
+    const x1=s.x+s.w/2-sw/2,y1=s.y+s.h/2-sh/2,x2=t.x+t.w/2-tw/2,y2=t.y+t.h/2-th/2;
+    Object.assign(box.style,{left:x1+"px",top:y1+"px",width:sw+"px",height:sh+"px",fontSize:(options.startFont||24)+"px"});
+    view.append(box);
+    animate(box,[{left:x1+"px",top:y1+"px",width:sw+"px",height:sh+"px",fontSize:(options.startFont||24)+"px"},
+      {left:x2+"px",top:y2+"px",width:tw+"px",height:th+"px",fontSize:(options.endFont||60)+"px"}],
+      {duration:options.duration||550,easing:"cubic-bezier(.25,.65,.35,1)",fill:"forwards"});
+    return box;
+  }
+  function fade(node,ms=420){if(node)animate(node,[{opacity:0},{opacity:1}],{duration:ms,fill:"both"});}
+  function fadeOut(node,ms=360){if(node)animate(node,[{opacity:1},{opacity:0}],{duration:ms,fill:"both"});}
+  function drawLine(id,ms=650){
+    const el=$(id);if(!el)return;
+    // Draw a continuous temporary copy, preserving the final dashed mapping for not-yet-resident pages.
+    const len=el.getTotalLength(),cl=el.cloneNode();cl.removeAttribute("id");cl.removeAttribute("stroke-dasharray");
+    el.parentNode.append(cl);el.style.opacity="0";
+    animate(cl,[{strokeDasharray:`${len} ${len}`,strokeDashoffset:len},{strokeDasharray:`${len} ${len}`,strokeDashoffset:0}],{duration:ms,easing:"ease-in-out",fill:"both"});
+    later(ms,()=>{cl.remove();el.style.opacity="1";});
+  }
+  function pulseRings(){view.querySelectorAll(".focus-ring").forEach(n=>animate(n,[{opacity:.55,strokeWidth:2.5},{opacity:1,strokeWidth:5.5},{opacity:1,strokeWidth:3.5}],{duration:700,easing:"ease-in-out"}));}
+  function pulseNode(node){if(node)animate(node,[{opacity:.62},{opacity:1},{opacity:.8},{opacity:1}],{duration:600,easing:"ease-in-out"});}
+  function signal(id,reverse,label,ms=900){
+    const wire=$(id),svg=view.querySelector(".world"),len=wire.getTotalLength(),ns="http://www.w3.org/2000/svg";
+    const token=document.createElementNS(ns,"g");token.innerHTML=rect(-22,-13,44,26,"#fff1a8","#c29d00",5,'stroke-width="1.6"')+txt(0,6,label,"signal-value mono",'text-anchor="middle"');
+    svg.append(token);
+    const n=48,points=Array.from({length:n+1},(_,i)=>{const p=wire.getPointAtLength(len*(reverse?1-i/n:i/n));return{transform:`translate(${p.x}px,${p.y}px)`,offset:i/n};});
+    animate(token,points,{duration:ms,easing:"linear",fill:"both"});
+    later(ms,()=>token.remove());
+  }
+
+  function flyPoint(value,points,duration=850){
+    const ns="http://www.w3.org/2000/svg",svg=view.querySelector(".world"),node=document.createElementNS(ns,"g");
+    node.innerHTML=rect(-21,-12,42,24,"#fff1a8","#c29d00",5,'stroke-width="1.6"')+txt(0,6,value,"signal-value mono",'text-anchor="middle"');
+    svg.append(node);
+    const lengths=[0];for(let i=1;i<points.length;i++)lengths.push(lengths[i-1]+Math.hypot(points[i][0]-points[i-1][0],points[i][1]-points[i-1][1]));
+    const len=lengths.at(-1)||1;
+    animate(node,points.map(([x,y],i)=>({transform:`translate(${x}px,${y}px)`,offset:lengths[i]/len})),{duration,easing:"linear",fill:"both"});
+    later(duration,()=>node.remove());
+  }
+  function wirePoints(id,reverse=false){
+    const el=$(id),l=el.getTotalLength();
+    return Array.from({length:33},(_,i)=>{const p=el.getPointAtLength(l*(reverse?1-i/32:i/32));return [p.x,p.y];});
+  }
+  function meanAnimation(s,done){
+    ipcDraw({...s,lupe:null,rowFocus:true,written:s.active,calc:null});
+    pulseRings();
+    later(320,()=>{
+      view.insertAdjacentHTML("beforeend",lupeHTML({...s,lupe:"mean"}));
+      const layer=view.querySelector(".lupe-layer");fade(layer.querySelector(".lupe-dim"),350);fade(layer.querySelector(".lupe-card"),350);
+      $("mean-sum").style.opacity=$("mean-answer").style.opacity="0";
+      layer.querySelectorAll(".operator").forEach(n=>n.style.opacity="0");
+      for(let j=0;j<5;j++){
+        const dest=$("operand-"+j),src=$("worker-"+s.active+"-matrix-"+s.active+"-"+j);
+        dest.style.opacity="0";
+        later(120+j*80,()=>{
+          const flyer=fly(src,dest,matrix[s.active][j],{duration:530,startFont:12,endFont:49});
+          later(530,()=>{flyer.remove();dest.style.opacity="1";});
+        });
+      }
+      later(1020,()=>{layer.querySelectorAll(".operator").forEach(n=>{n.style.opacity="1";fade(n,180);});$("mean-sum").style.opacity="1";fade($("mean-sum"),230);});
+      later(1370,()=>{$("mean-answer").style.opacity="1";animate($("mean-answer"),[{transform:"scale(.72)",opacity:0},{transform:"scale(1.05)",opacity:1},{transform:"scale(1)",opacity:1}],{duration:380,fill:"both"});});
+      later(1850,done);
+    });
+  }
+  function writeAnimation(s,fromLupe){
+    const i=s.active,k=slots[i],target=slotXY(k);
+    if(fromLupe){
+      // The result leaves the magnifier and arrives at the child's shared region.
+      const layer=view.querySelector(".lupe-layer"),answer=$("mean-answer"),dest=$("worker-"+i+"-shared");
+      const flyer=fly(answer,dest,means[i],{duration:460,startWidth:100,startHeight:66,endWidth:42,endHeight:24,startFont:58,endFont:18});
+      fadeOut(layer,420);
+      later(460,()=>{flyer.remove();ipcDraw({...s,written:i,lupe:null,calc:null,rowFocus:false,hint:null});travel();});
+    }else{ipcDraw({...s,written:i,lupe:null,calc:null,rowFocus:false,hint:null});travel();}
+    function travel(){
+      const points=wirePoints("worker-map-line-"+i);
+      flyPoint(means[i],[[wx(i)+ww/2,wy+86],...points,target],850);
+      later(850,()=>{
+        ipcDraw({...s,written:i+1,lupe:null,finishing:i});pulseNode($("slot-"+k));
+        later(350,()=>{ipcDraw(s);pulseNode($("worker-"+i));later(450,settle);});
+      });
+    }
+  }
+  function playScene(part,before,after,repeat){
+    const action=after.action;
+    if(action==="Ziel"){
+      ipcDraw(after);
+      const m=$("parent-matrix");animate(m,[{transform:"translate(129px,23px) scale(2.56,3.9)",transformOrigin:"404px 55px"},{transform:"translate(0,0) scale(1)",transformOrigin:"404px 55px"}],{duration:740,easing:"ease-in-out",fill:"both"});
+      fade($("goal"),600);later(800,settle);return;
+    }
+    if(action==="shm_open"){ipcDraw(after);fade($("shm-object"));pulseNode($("fd-3"));later(720,settle);return;}
+    if(action==="ftruncate"){ipcDraw(after);fade($("ram"),650);later(690,settle);return;}
+    if(action==="mmap"){ipcDraw(after);fade($("parent-shared"));drawLine("parent-map-line",760);later(800,settle);return;}
+    if(action==="Lupe"||action==="Spotlight"){ipcDraw(after);fade(view.querySelector(".lupe-dim"),350);fade(view.querySelector(".spot-message"),350);fade(view.querySelector(".spotlight-svg"),350);later(700,settle);return;}
+    if(action==="fork"){
+      ipcDraw(after);
+      const i=after.active,card=$("worker-"+i),line=$("worker-map-"+i);
+      line.style.opacity="0";
+      animate(card,[{transform:`translate(${404-wx(i)}px,-100px)`,opacity:.45},{transform:"translate(0,0)",opacity:1}],{duration:670,easing:"cubic-bezier(.2,.7,.25,1)",fill:"both"});
+      later(670,()=>{line.style.opacity="1";drawLine("worker-map-line-"+i,550);});
+      later(1250,settle);return;
+    }
+    if(action==="Zeiger"){ipcDraw(after);pulseRings();fade($("mean-pointer"),350);later(740,settle);return;}
+    if(action==="Mittelwert"){meanAnimation(after,settle);return;}
+    if(action==="Schreiben"){ipcDraw({...before,lines:after.lines});writeAnimation(after,true);return;}
+    if(action==="Rechnen und schreiben"){
+      meanAnimation(after,()=>writeAnimation(after,true));return;
+    }
+    if(action==="waitpid"){
+      ipcDraw(before);
+      for(let i=0;i<5;i++)later(i*410,()=>{
+        fadeOut($("worker-"+i),280);fadeOut($("worker-map-"+i),280);
+        later(280,()=>{ipcDraw({...after,waited:i+1});fade($("wait-"+i),200);});
+      });
+      later(2300,settle);return;
+    }
+    if(action==="Addieren"){
+      ipcDraw({...before,target:after.target,lines:after.lines});
+      pulseRings();
+      later(330,()=>{const points=wirePoints("parent-map-line",true);const at=slotXY(after.target); flyPoint(means[after.read-1],[at,[980,at[1]],[980,277],...points,[907,98]],1000);});
+      later(1330,()=>{ipcDraw(after);pulseNode($("counter"));later(570,settle);});return;
+    }
+    if(action==="shm_unlink"){ipcDraw({...before,lines:after.lines});fadeOut($("shm-object"));later(370,()=>{ipcDraw(after);fade($("terminal"));});later(850,settle);return;}
+    ipcDraw(after);later(400,settle);
+  }
+  /* ---------- Engine ---------- */
+  let partIndex = 0;
+  let frameIndex = 0;
+  let playback = null;
+  const dots = lesson.map((part, index) => {
+    const dot = document.createElement("button");
+    dot.type = "button";
+    dot.className = "dot";
+    dot.textContent = index + 1;
+    dot.title = part.title;
+    dot.setAttribute("aria-label", "Teil " + (index + 1) + " · " + part.title);
+    dot.addEventListener("click", () => jump(index, 0));
+    $("dots").append(dot);
+    return dot;
+  });
+
+  function lastMotion() {
+    const { frames } = lesson[partIndex];
+    for (let index = frameIndex; index >= 0; index--) if (frames[index].motion) return index;
+    return -1;
+  }
+
+  function updateUI(textFrame) {
+    const part = lesson[partIndex];
+    const frame = part.frames[frameIndex];
+    const nextFrame = part.frames[frameIndex + 1];
+    const button = $("next");
+    $("title").innerHTML = part.titleHtml || part.title;
+    $("progress").textContent = `Teil ${partIndex + 1} / ${lesson.length} · Schritt ${frameIndex + 1} / ${part.frames.length}`;
+    $("caption").innerHTML = (textFrame || frame).say;
+    $("prev").disabled = partIndex === 0 && frameIndex === 0;
+    $("again").disabled = lastMotion() < 0;
+    button.disabled = !playback && !nextFrame && partIndex === lesson.length - 1;
+    button.classList.toggle("play", !playback && !!nextFrame?.motion);
+    button.textContent = playback ? "Animation läuft …" :
+      nextFrame?.motion ? nextFrame.motion.label + " →" :
+      !nextFrame && partIndex < lesson.length - 1 ? "Nächster Teil →" : "Weiter →";
+    dots.forEach((dot, index) => {
+      if (index === partIndex) dot.setAttribute("aria-current", "step");
+      else dot.removeAttribute("aria-current");
+    });
+  }
+
+  function stop() {
+    clearTimeout(idleTimer);
+    idleTimer = null;
+    if (!playback) return;
+    playback.timers.forEach(clearTimeout);
+    playback.animations.forEach(animation => animation.cancel());
+    playback = null;
+
+  }
+
+  function settle(instant = false) {
+    stop();
+    const part = lesson[partIndex];
+    draw(part, part.frames[frameIndex].state, instant);
+    updateUI();
+  }
+
+  function later(ms, fn) { playback.timers.push(setTimeout(fn, ms)); }
+  function animate(node, frames, options) { playback.animations.push(node.animate(frames, options)); }
+
+  function play(index, repeat = false) {
+    stop();
+    const part = lesson[partIndex];
+    const frame = part.frames[index];
+    const previous = part.frames[index - 1] || { state: part.start };
+    if (!repeat) frameIndex = index;
+    if (reduceMotion.matches) return settle(true);
+    playback = { timers: [], animations: [] };
+    draw(part, previous.state, true, false);
+    updateUI(frame);
+    playScene(part, previous.state, frame.state, repeat);
+  }
+
+  function jump(part, frame, instant = false) {
+    stop();
+    partIndex = part;
+    frameIndex = frame;
+    if (frame === 0 && !instant && lesson[part].frames[0].motion) play(0);
+    else settle(instant);
+  }
+
+  function next() {
+    if (playback) return settle(true);
+    const part = lesson[partIndex];
+    const upcoming = part.frames[frameIndex + 1];
+    if (upcoming?.motion) {
+      play(frameIndex + 1);
+    }
+    else if (upcoming) jump(partIndex, frameIndex + 1);
+    else if (partIndex < lesson.length - 1) jump(partIndex + 1, 0);
+  }
+
+  function prev() {
+    if (frameIndex > 0) jump(partIndex, frameIndex - 1, true);
+    else if (partIndex > 0) jump(partIndex - 1, lesson[partIndex - 1].frames.length - 1, true);
+  }
+
+  function again() {
+    const index = lastMotion();
+    if (index >= 0) play(index, true);
+  }
+
+  function fit() {
+    const box = $("stagebox");
+    const width = box.clientWidth;
+    const scale = (window.__mScale && window.__mScale(width, 400)) || Math.min(1, width / 1000, Math.max(.25, (innerHeight - 226) / 400));
+    stage.style.left = (width - scale * 1000) / 2 + "px";
+    stage.style.transform = `scale(${scale})`;
+    box.style.height = scale * 400 + "px";
+  }
+
+  $("next").addEventListener("click", next);
+  $("prev").addEventListener("click", prev);
+  $("reset").addEventListener("click", () => jump(partIndex, 0));
+  $("again").addEventListener("click", again);
+  document.addEventListener("keydown", event => {
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    const key = event.key.toLowerCase();
+    if (key === "arrowright" || key === " " || key === "pagedown") {
+      event.preventDefault();
+      if (!event.repeat) next();
+    } else if (key === "arrowleft" || key === "pageup") {
+      event.preventDefault();
+      if (!event.repeat) prev();
+    } else if (key === "r") {
+      jump(partIndex, 0);
+    } else if (key === "w" && !event.repeat) {
+      again();
+    }
+  });
+  window.addEventListener("resize", fit);
+  // Teil und Schritt zählen ab null; Schritt 0 ist das Ausgangsbild des Teils.
+  window.__go = (teil, schritt = 0) => {
+    if (!Number.isInteger(teil) || !lesson[teil] || !Number.isInteger(schritt)) return;
+    jump(teil, Math.max(0, Math.min(schritt, lesson[teil].frames.length - 1)), true);
+  };
+  fit();
+  jump(0, 0, true);
+})();
+</script>
+<script src="../start/z.js" defer></script>
+</body>
+</html>

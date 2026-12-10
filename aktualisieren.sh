@@ -28,6 +28,10 @@ cp_ "KGÜ-07/KGÜ-7_Semaphore.html"                 kgue-7/semaphore.html
 cp_ "KGÜ-07/KGÜ-7_Deadlock.html"                  kgue-7/deadlock.html
 cp_ "KGÜ-07/KGÜ-7_Aufgabe-1_Barriere.html"        kgue-7/aufgabe-1.html
 cp_ "KGÜ-07/KGÜ-7_Aufgabe-3_Erzeuger-Verbraucher.html" kgue-7/aufgabe-3.html
+cp_ "KGÜ-08/KGÜ-8_IPC-Shared-Memory.html"          kgue-8/shared-memory.html
+cp_ "KGÜ-08/KGÜ-8_Aufgabe-4_Loesung-sauber.html"  kgue-8/aufgabe-4.html
+# interne Links auf die ASCII-Namen umbiegen; Stolperfallen-Seite ist (noch) nicht online
+perl -pi -e 's{href="KGÜ-8_IPC-Shared-Memory\.html"}{href="shared-memory.html"}g; s{ ?<a href="KGÜ-8_Aufgabe-4_Stolperfallen\.html">[^<]*</a>}{}g' kgue-8/aufgabe-4.html
 # Übungsaufgaben (alle Themen auf einer Seite), Quelle: Info-3-Tutor/Uebungsaufgaben
 mkdir -p aufgaben
 cp "$S/../Uebungsaufgaben/00-Alle-Themen.html" aufgaben/index.html
